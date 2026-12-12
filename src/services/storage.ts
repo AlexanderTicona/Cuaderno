@@ -24,9 +24,80 @@ const filesStore = createStore('cuaderno-tiqal-files-db', 'files');
 
 const INDEX_KEY = 'notebooks:index';
 const ACTIVE_ID_KEY = 'notebooks:activeId';
+const DIRTY_IDS_KEY = 'notebooks:dirtyIds';
 
 function sceneKey(id: string): string {
   return `scene:${id}`;
+}
+
+function snapshotsKey(id: string): string {
+  return `snapshots:${id}`;
+}
+
+export interface NotebookSnapshot {
+  savedAt: number;
+  reason: string;
+  pageCount: number;
+  elementCount: number;
+  notebook: NotebookFull;
+}
+
+export async function getDirtyNotebookIds(): Promise<string[]> {
+  return (await get<string[]>(DIRTY_IDS_KEY, notebooksStore)) ?? [];
+}
+
+export async function markNotebookDirty(id: string): Promise<void> {
+  const current = await getDirtyNotebookIds();
+  if (!current.includes(id)) {
+    await set(DIRTY_IDS_KEY, [...current, id], notebooksStore);
+  }
+}
+
+export async function clearNotebookDirty(id: string): Promise<void> {
+  const current = await getDirtyNotebookIds();
+  if (current.includes(id)) {
+    await set(
+      DIRTY_IDS_KEY,
+      current.filter((item) => item !== id),
+      notebooksStore,
+    );
+  }
+}
+
+export async function saveSafetySnapshot(
+  notebook: NotebookFull,
+  reason: string,
+): Promise<void> {
+  const nonDeletedCount = notebook.elements.filter((e) => !e.isDeleted).length;
+  const existing =
+    (await get<NotebookSnapshot[]>(
+      snapshotsKey(notebook.meta.id),
+      notebooksStore,
+    )) ?? [];
+
+  const next: NotebookSnapshot = {
+    savedAt: Date.now(),
+    reason,
+    pageCount: notebook.meta.pageCount,
+    elementCount: nonDeletedCount,
+    notebook,
+  };
+
+  // Keep the 5 most recent local safety snapshots per notebook
+  await set(
+    snapshotsKey(notebook.meta.id),
+    [next, ...existing].slice(0, 5),
+    notebooksStore,
+  );
+}
+
+export async function listSafetySnapshots(
+  notebookId: string,
+): Promise<NotebookSnapshot[]> {
+  return (
+    (await get<NotebookSnapshot[]>(snapshotsKey(notebookId), notebooksStore)) ??
+    []
+  );
 }
 
 function generateId(prefix = 'nb'): string {

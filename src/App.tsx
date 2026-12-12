@@ -50,6 +50,7 @@ export const App: React.FC = () => {
     deleteExistingNotebook,
     exportCurrentJson,
     importJsonFile,
+    restoreSnapshot,
     signInCloud,
     signOutCloud,
     syncNow,
@@ -514,6 +515,7 @@ export const App: React.FC = () => {
 
       <SyncModal
         isOpen={syncModalOpen}
+        activeNotebookId={activeNotebook.meta.id}
         cloudUser={cloudUser}
         syncStatus={syncStatus}
         syncError={syncError}
@@ -522,6 +524,10 @@ export const App: React.FC = () => {
         onSignIn={signInCloud}
         onSignOut={signOutCloud}
         onSyncNow={syncNow}
+        onRestoreSnapshot={async (nb) => {
+          await restoreSnapshot(nb);
+          showToast('Copia de seguridad local restaurada');
+        }}
       />
 
       {/* Minimalist Floating Notification Pill */}

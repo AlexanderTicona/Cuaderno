@@ -4,8 +4,10 @@ import {
   CheckCircle2,
   Cloud,
   HardDrive,
+  History,
   LogOut,
   RefreshCw,
+  RotateCcw,
   ShieldCheck,
   Sparkles,
   X,
@@ -13,13 +15,16 @@ import {
 import {
   cleanupOrphanedBinaryFiles,
   getLocalStorageStats,
+  listSafetySnapshots,
   type LocalStorageStats,
+  type NotebookSnapshot,
 } from '../services/storage';
 import { isSupabaseConfigured } from '../services/supabase';
-import type { SyncStatus } from '../types/notebook';
+import type { NotebookFull, SyncStatus } from '../types/notebook';
 
 interface SyncModalProps {
   isOpen: boolean;
+  activeNotebookId: string | null;
   cloudUser: User | null;
   syncStatus: SyncStatus;
   syncError: string | null;
@@ -28,10 +33,12 @@ interface SyncModalProps {
   onSignIn: (email: string, password: string) => Promise<{ error: string | null }>;
   onSignOut: () => Promise<void>;
   onSyncNow: () => Promise<void>;
+  onRestoreSnapshot: (snapshotNotebook: NotebookFull) => Promise<void>;
 }
 
 export const SyncModal: React.FC<SyncModalProps> = ({
   isOpen,
+  activeNotebookId,
   cloudUser,
   syncStatus,
   syncError,
@@ -40,12 +47,14 @@ export const SyncModal: React.FC<SyncModalProps> = ({
   onSignIn,
   onSignOut,
   onSyncNow,
+  onRestoreSnapshot,
 }) => {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [localError, setLocalError] = useState<string | null>(null);
   const [stats, setStats] = useState<LocalStorageStats | null>(null);
+  const [snapshots, setSnapshots] = useState<NotebookSnapshot[]>([]);
   const [cleaning, setCleaning] = useState(false);
   const [cleanResult, setCleanResult] = useState<string | null>(null);
 
@@ -53,7 +62,12 @@ export const SyncModal: React.FC<SyncModalProps> = ({
     if (!isOpen) return;
     setCleanResult(null);
     void getLocalStorageStats().then(setStats);
-  }, [isOpen]);
+    if (activeNotebookId) {
+      void listSafetySnapshots(activeNotebookId).then(setSnapshots);
+    } else {
+      setSnapshots([]);
+    }
+  }, [isOpen, activeNotebookId]);
 
   if (!isOpen) return null;
 
@@ -278,6 +292,56 @@ export const SyncModal: React.FC<SyncModalProps> = ({
                 {submitting ? 'Conectando...' : 'Conectar y Sincronizar'}
               </button>
             </form>
+          )}
+
+          {/* Local Safety Recovery Snapshots */}
+          {snapshots.length > 0 && (
+            <div className="rounded-xl border border-slate-200 bg-slate-50/80 p-3 space-y-2">
+              <div className="flex items-center gap-1.5 text-xs font-bold text-slate-800">
+                <History className="h-3.5 w-3.5 text-[#078FF5]" />
+                <span>Copias de seguridad locales ({snapshots.length})</span>
+              </div>
+              <div className="max-h-36 space-y-1.5 overflow-y-auto custom-scrollbar">
+                {snapshots.map((snap) => (
+                  <div
+                    key={snap.savedAt}
+                    className="flex items-center justify-between gap-2 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5"
+                  >
+                    <div className="min-w-0">
+                      <div className="truncate text-[11px] font-semibold text-slate-800">
+                        {new Date(snap.savedAt).toLocaleString('es-PE', {
+                          day: '2-digit',
+                          month: 'short',
+                          hour: '2-digit',
+                          minute: '2-digit',
+                        })}{' '}
+                        • {snap.pageCount} pág.
+                      </div>
+                      <div className="truncate text-[10px] text-slate-500">
+                        {snap.reason}
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={async () => {
+                        if (
+                          window.confirm(
+                            '¿Restaurar esta copia de seguridad local en tu cuaderno y subirla a la nube?',
+                          )
+                        ) {
+                          await onRestoreSnapshot(snap.notebook);
+                          onClose();
+                        }
+                      }}
+                      className="inline-flex shrink-0 items-center gap-1 rounded-md bg-[#EBF6FF] px-2 py-1 text-[10px] font-bold text-[#078FF5] hover:bg-[#078FF5] hover:text-white"
+                    >
+                      <RotateCcw className="h-3 w-3" />
+                      <span>Restaurar</span>
+                    </button>
+                  </div>
+                ))}
+              </div>
+            </div>
           )}
         </div>
       </div>

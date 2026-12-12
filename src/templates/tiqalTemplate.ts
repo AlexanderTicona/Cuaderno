@@ -657,6 +657,26 @@ export function ensureTiqalFrameZOrder(
   );
   if (frames.length === 0) return elements;
 
+  // Fast-path: if every frame already sits AFTER all its children and has no legacy logo mismatch,
+  // return the exact array untouched so element indices & versions never churn unnecessarily.
+  const indexById = new Map<string, number>();
+  elements.forEach((el, idx) => indexById.set(el.id, idx));
+
+  const alreadyValid = frames.every((frame) => {
+    const frameIdx = indexById.get(frame.id) ?? -1;
+    for (let i = 0; i < elements.length; i++) {
+      const el = elements[i];
+      if (!el.isDeleted && el.frameId === frame.id && i > frameIdx) {
+        return false;
+      }
+    }
+    return true;
+  });
+
+  if (alreadyValid) {
+    return elements;
+  }
+
   const frameIds = new Set(frames.map((f) => f.id));
   const ordered: ExcalidrawElement[] = [];
 
@@ -705,6 +725,10 @@ export function ensureTiqalFrameZOrder(
       (!el.frameId || !frameIds.has(el.frameId)),
   );
   ordered.push(...outsideElements);
+
+  // Preserve deleted tombstones so element-level cloud reconciliation respects deletions
+  const deletedElements = elements.filter((el) => el.isDeleted);
+  ordered.push(...deletedElements);
 
   // Re-assign clean fractional indices matching exact array order
   const strippedIndices = ordered.map((el) => ({ ...el, index: null }));
