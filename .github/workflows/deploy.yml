@@ -43,10 +43,10 @@ jobs:
       - name: Build production PWA
         env:
           VITE_BASE_PATH: ${{ steps.base.outputs.path }}
-          VITE_SUPABASE_URL: ${{ secrets.VITE_SUPABASE_URL }}
-          VITE_SUPABASE_ANON_KEY: ${{ secrets.VITE_SUPABASE_ANON_KEY }}
-          VITE_ALLOWED_EMAIL: ${{ secrets.VITE_ALLOWED_EMAIL }}
-          VITE_REQUIRE_AUTH: ${{ secrets.VITE_REQUIRE_AUTH }}
+          VITE_SUPABASE_URL: ${{ secrets.VITE_SUPABASE_URL || 'https://liralbaolsuiwdeqbuli.supabase.co' }}
+          VITE_SUPABASE_ANON_KEY: ${{ secrets.VITE_SUPABASE_ANON_KEY || 'sb_publishable_uOFMJoPZ-w21MyTcCSeQVA_XvTkqXBJ' }}
+          VITE_ALLOWED_EMAIL: ${{ secrets.VITE_ALLOWED_EMAIL || 'tiqal.consultas@gmail.com' }}
+          VITE_REQUIRE_AUTH: ${{ secrets.VITE_REQUIRE_AUTH || 'true' }}
         run: npm run build
 
       - name: Add SPA 404 fallback

@@ -136,7 +136,11 @@ export function useNotebooks() {
       setNotebooks(updatedList);
 
       if (activeNotebookRef.current?.meta.id === remoteNb.meta.id) {
+        // Prevent echo-loop when Excalidraw fires onChange after applying remote elements
+        lastSavedSignatureRef.current = `${remoteNb.meta.id}:${getSceneVersion(remoteNb.elements)}:${Object.keys(remoteNb.files).length}`;
+        activeNotebookRef.current = remoteNb;
         setActiveNotebook(remoteNb);
+        setLastSavedAt(remoteNb.meta.updatedAt);
         setRemoteRevision((v) => v + 1);
       }
       setSyncStatus('synced');
@@ -275,7 +279,7 @@ export function useNotebooks() {
             }
             cloudPushTimerRef.current = window.setTimeout(() => {
               void pushToCloudIfConnected({ ...toSave, meta: savedMeta });
-            }, 1400);
+            }, 650);
           }
         } finally {
           setIsSaving(false);
@@ -522,6 +526,14 @@ export function useNotebooks() {
     setSyncStatus(isSupabaseConfigured ? 'idle' : 'local');
     setSyncError(null);
   }, []);
+
+  // Auto-pull latest notebooks whenever an authenticated cloud session boots
+  const hasAutoSyncedRef = useRef(false);
+  useEffect(() => {
+    if (!cloudUser || hasAutoSyncedRef.current) return;
+    hasAutoSyncedRef.current = true;
+    void syncNow();
+  }, [cloudUser, syncNow]);
 
   return {
     notebooks,
