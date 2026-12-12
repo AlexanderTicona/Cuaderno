@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { exportToCanvas, getNonDeletedElements } from '@excalidraw/excalidraw';
 import type { BinaryFiles } from '@excalidraw/excalidraw/types';
 import type { ExcalidrawElement } from '@excalidraw/excalidraw/element/types';
+import { getElementsForPageExport } from '../templates/tiqalTemplate';
 import type { PageFrameInfo } from '../types/notebook';
 
 interface UsePageThumbnailsParams {
@@ -14,9 +15,8 @@ interface UsePageThumbnailsParams {
 }
 
 /**
- * Generates crisp, cached thumbnail previews for each Excalidraw Frame.
- * Re-renders only frames whose child elements actually changed, avoiding
- * unnecessary main-thread work while drawing smoothly with Apple Pencil.
+ * Generates crisp, cached thumbnail previews for each TiQAL Page Frame
+ * (including any user-drawn nested frames or overlapping drawings on top of that page).
  */
 export function usePageThumbnails({
   notebookId,
@@ -46,24 +46,20 @@ export function usePageThumbnails({
     const timer = window.setTimeout(async () => {
       const nonDeleted = getNonDeletedElements(elements);
       const fileKeysCount = Object.keys(files).length;
-
-      // Compute lightweight per-frame change signature
-      const frameVersionMap = new Map<string, number>();
-      for (const el of nonDeleted) {
-        if (el.frameId) {
-          frameVersionMap.set(
-            el.frameId,
-            (frameVersionMap.get(el.frameId) ?? 0) + el.version + el.versionNonce,
-          );
-        }
-      }
-
       const updates: Record<string, string> = {};
 
       for (const page of pages) {
         if (cancelled) return;
-        const childSig = frameVersionMap.get(page.id) ?? 0;
-        const sig = `${page.frameElement.version}:${page.frameElement.versionNonce}:${childSig}:${fileKeysCount}`;
+
+        const pageElements = getElementsForPageExport(
+          nonDeleted,
+          page.frameElement,
+        );
+        let contentSig = 0;
+        for (const el of pageElements) {
+          contentSig += el.version + el.versionNonce;
+        }
+        const sig = `${pageElements.length}:${contentSig}:${fileKeysCount}`;
 
         if (signaturesRef.current[page.id] === sig) {
           continue;
@@ -71,7 +67,7 @@ export function usePageThumbnails({
 
         try {
           const canvas = await exportToCanvas({
-            elements: nonDeleted,
+            elements: pageElements,
             files,
             exportingFrame: page.frameElement,
             exportPadding: 0,

@@ -740,17 +740,27 @@ export function ensureTiqalFrameZOrder(
 }
 
 /**
- * Extracts all non-deleted Frame elements sorted top-to-bottom as ordered notebook pages.
+ * Extracts all non-deleted TiQAL Page Frame elements sorted top-to-bottom as ordered pages.
+ * User-created nested Frames (e.g. diagram callout frames drawn inside a page) are ignored
+ * so they never appear as phantom duplicate pages in the sidebar or PDF export.
  */
 export function extractPageFrames(
   elements: readonly ExcalidrawElement[],
 ): PageFrameInfo[] {
   const nonDeleted = getNonDeletedElements(elements);
-  const frames = nonDeleted
-    .filter((el): el is ExcalidrawFrameElement => el.type === 'frame')
-    .sort((a, b) => (Math.abs(a.y - b.y) > 20 ? a.y - b.y : a.x - b.x));
+  const allFrames = nonDeleted.filter(
+    (el): el is ExcalidrawFrameElement => el.type === 'frame',
+  );
 
-  return frames.map((frame, index) => ({
+  // Prefer explicit TiQAL master pages; fall back to all frames only for foreign imported scenes
+  const tiqalFrames = allFrames.filter(
+    (f) => f.customData?.tiqalPage === true,
+  );
+  const pageFrames = (tiqalFrames.length > 0 ? tiqalFrames : allFrames).sort(
+    (a, b) => (Math.abs(a.y - b.y) > 20 ? a.y - b.y : a.x - b.x),
+  );
+
+  return pageFrames.map((frame, index) => ({
     id: frame.id,
     pageNumber: index + 1,
     name: frame.name?.trim() || `Página ${index + 1}`,
@@ -760,6 +770,93 @@ export function extractPageFrames(
     height: frame.height,
     frameElement: frame,
   }));
+}
+
+function overlapsRect(
+  a: { x: number; y: number; width: number; height: number },
+  b: { x: number; y: number; width: number; height: number },
+): boolean {
+  const ax1 = Math.min(a.x, a.x + a.width);
+  const ax2 = Math.max(a.x, a.x + a.width);
+  const ay1 = Math.min(a.y, a.y + a.height);
+  const ay2 = Math.max(a.y, a.y + a.height);
+
+  const bx1 = Math.min(b.x, b.x + b.width);
+  const bx2 = Math.max(b.x, b.x + b.width);
+  const by1 = Math.min(b.y, b.y + b.height);
+  const by2 = Math.max(b.y, b.y + b.height);
+
+  return ax1 < bx2 && ax2 > bx1 && ay1 < by2 && ay2 > by1;
+}
+
+/**
+ * Prepares a read-only element list for rendering a single TiQAL page thumbnail or PDF page.
+ * Includes direct children of `pageFrame` PLUS any user-drawn nested Frames and their
+ * children that overlap `pageFrame`, remapping their temporary export `frameId` to
+ * `pageFrame.id` so Excalidraw's `exportToCanvas({ exportingFrame })` paints everything!
+ */
+export function getElementsForPageExport(
+  nonDeletedElements: readonly ExcalidrawElement[],
+  pageFrame: ExcalidrawFrameElement,
+): ExcalidrawElement[] {
+  const otherTiqalPageIds = new Set(
+    nonDeletedElements
+      .filter(
+        (el) =>
+          el.type === 'frame' &&
+          el.id !== pageFrame.id &&
+          el.customData?.tiqalPage === true,
+      )
+      .map((el) => el.id),
+  );
+
+  // Identify user-created nested frames (non-TiQAL pages) visually sitting on this page
+  const nestedFrameIds = new Set<string>();
+  for (const el of nonDeletedElements) {
+    if (
+      el.type === 'frame' &&
+      el.id !== pageFrame.id &&
+      !otherTiqalPageIds.has(el.id) &&
+      overlapsRect(el, pageFrame)
+    ) {
+      nestedFrameIds.add(el.id);
+    }
+  }
+
+  const result: ExcalidrawElement[] = [];
+  for (const el of nonDeletedElements) {
+    if (el.id === pageFrame.id) {
+      result.push(el);
+      continue;
+    }
+    if (otherTiqalPageIds.has(el.id)) continue;
+    if (el.frameId && otherTiqalPageIds.has(el.frameId)) continue;
+
+    // Direct child of this page
+    if (el.frameId === pageFrame.id) {
+      result.push(el);
+      continue;
+    }
+
+    // User-created nested frame overlapping this page
+    if (nestedFrameIds.has(el.id)) {
+      result.push(el);
+      continue;
+    }
+
+    // Element inside a nested user frame on this page -> temporarily associate with pageFrame for export
+    if (el.frameId && nestedFrameIds.has(el.frameId)) {
+      result.push({ ...el, frameId: pageFrame.id });
+      continue;
+    }
+
+    // Unframed element overlapping this page
+    if (!el.frameId && overlapsRect(el, pageFrame)) {
+      result.push({ ...el, frameId: pageFrame.id });
+    }
+  }
+
+  return result;
 }
 
 /**

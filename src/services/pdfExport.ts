@@ -2,7 +2,11 @@ import { exportToCanvas, getNonDeletedElements } from '@excalidraw/excalidraw';
 import type { BinaryFiles } from '@excalidraw/excalidraw/types';
 import type { ExcalidrawElement } from '@excalidraw/excalidraw/element/types';
 import type { jsPDF as JsPdfType } from 'jspdf';
-import { extractPageFrames, resolvePageConfig } from '../templates/tiqalTemplate';
+import {
+  extractPageFrames,
+  getElementsForPageExport,
+  resolvePageConfig,
+} from '../templates/tiqalTemplate';
 import type { PageDimensions, PageFormat } from '../types/notebook';
 
 export interface ExportPdfOptions {
@@ -56,8 +60,9 @@ export async function exportNotebookToPdf({
       ((pageWidthMm * page.height) / page.width).toFixed(2),
     );
 
+    const pageElements = getElementsForPageExport(nonDeleted, page.frameElement);
     const canvas = await exportToCanvas({
-      elements: nonDeleted,
+      elements: pageElements,
       files,
       exportingFrame: page.frameElement,
       exportPadding: 0,
