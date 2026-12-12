@@ -51,6 +51,7 @@ import type {
   PageDimensions,
   PageFormat,
   PersistedAppState,
+  SheetTemplateStyle,
   SyncStatus,
 } from '../types/notebook';
 
@@ -682,6 +683,7 @@ export function useNotebooks() {
       category: NotebookCategory;
       pageFormat: PageFormat;
       customDimensions?: PageDimensions;
+      defaultTemplateStyle?: SheetTemplateStyle;
     }) => {
       await flushPendingSave();
       const created = await createNotebook(params);
@@ -699,6 +701,61 @@ export function useNotebooks() {
       return created;
     },
     [flushPendingSave, pushToCloudIfConnected],
+  );
+
+  const updateActiveTemplateStyle = useCallback(
+    async (
+      style: SheetTemplateStyle,
+      updateNotebookDefault: boolean,
+      elements: readonly ExcalidrawElement[],
+      appState: AppState,
+      files: BinaryFiles,
+    ) => {
+      const current = activeNotebookRef.current;
+      if (!current) return;
+
+      const now = Date.now();
+      const nextNotebook: NotebookFull = {
+        meta: {
+          ...current.meta,
+          defaultTemplateStyle: updateNotebookDefault
+            ? style
+            : current.meta.defaultTemplateStyle,
+          pageCount: Math.max(extractPageFrames(elements).length, 1),
+          updatedAt: now,
+        },
+        elements,
+        appState: pickPersistedAppState(appState),
+        files,
+      };
+
+      activeNotebookRef.current = nextNotebook;
+      lastSavedSceneVersionRef.current = computeVersionSignature({
+        id: nextNotebook.meta.id,
+        elements,
+      });
+      setActiveNotebook((prev) =>
+        prev && prev.meta.id === nextNotebook.meta.id
+          ? { ...prev, meta: nextNotebook.meta, files }
+          : prev,
+      );
+
+      setIsSaving(true);
+      try {
+        await markNotebookDirty(nextNotebook.meta.id);
+        const savedMeta = await saveNotebook(nextNotebook);
+        setLastSavedAt(savedMeta.updatedAt);
+        setNotebooks((prev) =>
+          prev
+            .map((item) => (item.id === savedMeta.id ? savedMeta : item))
+            .sort((a, b) => b.updatedAt - a.updatedAt),
+        );
+        void pushToCloudIfConnected({ ...nextNotebook, meta: savedMeta });
+      } finally {
+        setIsSaving(false);
+      }
+    },
+    [pushToCloudIfConnected],
   );
 
   const updateActivePageFormat = useCallback(
@@ -932,6 +989,7 @@ export function useNotebooks() {
     selectNotebook,
     createNewNotebook,
     updateActivePageFormat,
+    updateActiveTemplateStyle,
     renameExistingNotebook,
     duplicateExistingNotebook,
     deleteExistingNotebook,

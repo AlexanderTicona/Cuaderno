@@ -10,6 +10,7 @@ import {
   FileDown,
   FolderOpen,
   HardDrive,
+  LayoutTemplate,
   Loader2,
   PanelLeftClose,
   PanelLeftOpen,
@@ -20,14 +21,18 @@ import {
 } from 'lucide-react';
 import logoTiqalUrl from '../assets/logo-tiqal.png?inline';
 import {
+  GRID_SPACINGS,
   PAGE_FORMATS,
+  PAPER_PATTERNS,
   PRESET_PAGE_FORMATS,
   resolvePageConfig,
+  SHEET_TEMPLATES,
 } from '../templates/tiqalTemplate';
 import type {
   NotebookMeta,
   PageDimensions,
   PageFormat,
+  SheetTemplateStyle,
   SyncStatus,
 } from '../types/notebook';
 
@@ -35,6 +40,7 @@ interface TopBarProps {
   activeNotebook: NotebookMeta;
   activePageNumber: number;
   totalPages: number;
+  activePageStyle: SheetTemplateStyle;
   sidebarOpen: boolean;
   isSaving: boolean;
   isExportingPdf: boolean;
@@ -46,6 +52,7 @@ interface TopBarProps {
     format: PageFormat,
     customDimensions?: PageDimensions,
   ) => void;
+  onApplySheetStyle: (style: SheetTemplateStyle, scope: 'page' | 'all') => void;
   onCenterPage: () => void;
   onAddPage: () => void;
   onExportPdf: () => void;
@@ -58,6 +65,7 @@ export const TopBar: React.FC<TopBarProps> = ({
   activeNotebook,
   activePageNumber,
   totalPages,
+  activePageStyle,
   sidebarOpen,
   isSaving,
   isExportingPdf,
@@ -66,6 +74,7 @@ export const TopBar: React.FC<TopBarProps> = ({
   onToggleSidebar,
   onOpenNotebooks,
   onChangePageFormat,
+  onApplySheetStyle,
   onCenterPage,
   onAddPage,
   onExportPdf,
@@ -75,6 +84,7 @@ export const TopBar: React.FC<TopBarProps> = ({
 }) => {
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const sizeMenuRef = useRef<HTMLDivElement | null>(null);
+  const templateMenuRef = useRef<HTMLDivElement | null>(null);
 
   const currentCfg = resolvePageConfig(
     activeNotebook.pageFormat,
@@ -82,6 +92,8 @@ export const TopBar: React.FC<TopBarProps> = ({
   );
 
   const [sizeMenuOpen, setSizeMenuOpen] = useState(false);
+  const [templateMenuOpen, setTemplateMenuOpen] = useState(false);
+  const [draftStyle, setDraftStyle] = useState<SheetTemplateStyle>(activePageStyle);
   const [customWidth, setCustomWidth] = useState(String(currentCfg.width));
   const [customHeight, setCustomHeight] = useState(String(currentCfg.height));
 
@@ -90,20 +102,34 @@ export const TopBar: React.FC<TopBarProps> = ({
     setCustomHeight(String(currentCfg.height));
   }, [currentCfg.width, currentCfg.height]);
 
-  // Close sheet-size popover on outside click
   useEffect(() => {
-    if (!sizeMenuOpen) return;
+    if (templateMenuOpen) {
+      setDraftStyle(activePageStyle);
+    }
+  }, [templateMenuOpen, activePageStyle]);
+
+  // Close popovers on outside click
+  useEffect(() => {
+    if (!sizeMenuOpen && !templateMenuOpen) return;
     const handleClickOutside = (e: MouseEvent) => {
       if (
+        sizeMenuOpen &&
         sizeMenuRef.current &&
         !sizeMenuRef.current.contains(e.target as Node)
       ) {
         setSizeMenuOpen(false);
       }
+      if (
+        templateMenuOpen &&
+        templateMenuRef.current &&
+        !templateMenuRef.current.contains(e.target as Node)
+      ) {
+        setTemplateMenuOpen(false);
+      }
     };
     document.addEventListener('mousedown', handleClickOutside);
     return () => document.removeEventListener('mousedown', handleClickOutside);
-  }, [sizeMenuOpen]);
+  }, [sizeMenuOpen, templateMenuOpen]);
 
   const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -134,6 +160,10 @@ export const TopBar: React.FC<TopBarProps> = ({
     }
     setSizeMenuOpen(false);
   };
+
+  const activeTemplateMeta =
+    SHEET_TEMPLATES.find((t) => t.id === activePageStyle.template) ??
+    SHEET_TEMPLATES[0];
 
   const renderSyncBadge = () => {
     if (syncStatus === 'local') {
@@ -210,8 +240,8 @@ export const TopBar: React.FC<TopBarProps> = ({
 
   return (
     <header className="z-30 flex h-[54px] shrink-0 items-center justify-between gap-2 border-b border-[#E2E8F0] bg-white px-3 select-none">
-      {/* Left: Sidebar Toggle + Official TiQAL Logo + Notebook Picker + Page Size */}
-      <div className="flex min-w-0 items-center gap-2">
+      {/* Left: Sidebar Toggle + Official TiQAL Logo + Notebook Picker + Sheet Size + Template */}
+      <div className="flex min-w-0 items-center gap-1.5 sm:gap-2">
         <button
           type="button"
           onClick={onToggleSidebar}
@@ -247,7 +277,7 @@ export const TopBar: React.FC<TopBarProps> = ({
           className="group flex min-w-0 items-center gap-2 rounded-lg border border-slate-200 bg-[#F8FAFC] px-2.5 py-1.5 text-left transition hover:border-[#078FF5] hover:bg-white"
         >
           <FolderOpen className="h-4 w-4 shrink-0 text-[#078FF5]" />
-          <span className="truncate max-w-[130px] sm:max-w-[200px] text-xs sm:text-sm font-semibold text-slate-800 group-hover:text-[#078FF5]">
+          <span className="truncate max-w-[110px] sm:max-w-[180px] text-xs sm:text-sm font-semibold text-slate-800 group-hover:text-[#078FF5]">
             {activeNotebook.title}
           </span>
         </button>
@@ -256,7 +286,10 @@ export const TopBar: React.FC<TopBarProps> = ({
         <div ref={sizeMenuRef} className="relative">
           <button
             type="button"
-            onClick={() => setSizeMenuOpen((v) => !v)}
+            onClick={() => {
+              setSizeMenuOpen((v) => !v);
+              setTemplateMenuOpen(false);
+            }}
             title="Cambiar tamaño de hoja (estilo Word)"
             className={`inline-flex h-9 items-center gap-1.5 rounded-lg border px-2.5 text-xs font-semibold transition ${
               sizeMenuOpen
@@ -315,7 +348,6 @@ export const TopBar: React.FC<TopBarProps> = ({
                 })}
               </div>
 
-              {/* Custom Dimensions (px) */}
               <form
                 onSubmit={handleApplyCustomSize}
                 className="mt-3 border-t border-slate-100 pt-2.5"
@@ -355,6 +387,245 @@ export const TopBar: React.FC<TopBarProps> = ({
           )}
         </div>
 
+        {/* Sheet Template & Paper Editor Popover */}
+        <div ref={templateMenuRef} className="relative">
+          <button
+            type="button"
+            onClick={() => {
+              setTemplateMenuOpen((v) => !v);
+              setSizeMenuOpen(false);
+            }}
+            title="Plantilla de hoja y tipo de papel (Cornell, Minimalista, Clásica)"
+            className={`inline-flex h-9 items-center gap-1.5 rounded-lg border px-2.5 text-xs font-semibold transition ${
+              templateMenuOpen
+                ? 'border-[#078FF5] bg-[#EBF6FF] text-[#078FF5]'
+                : 'border-slate-200 bg-white text-slate-700 hover:border-[#078FF5]/50 hover:bg-[#F8FAFC]'
+            }`}
+          >
+            <LayoutTemplate className="h-3.5 w-3.5 text-[#078FF5]" />
+            <span className="hidden md:inline">{activeTemplateMeta.shortLabel}</span>
+            <ChevronDown className="h-3.5 w-3.5 text-slate-400" />
+          </button>
+
+          {templateMenuOpen && (
+            <div className="absolute left-0 top-11 z-50 w-80 max-w-[92vw] rounded-2xl border border-[#E2E8F0] bg-white p-3.5 shadow-xl space-y-3.5">
+              {/* 1. Template Layout Picker */}
+              <div>
+                <div className="mb-1.5 flex items-center justify-between">
+                  <span className="text-xs font-bold text-slate-900">
+                    Plantilla de Hoja
+                  </span>
+                  <span className="text-[10px] font-semibold text-[#078FF5]">
+                    Logo TiQAL Oficial
+                  </span>
+                </div>
+                <div className="space-y-1.5">
+                  {SHEET_TEMPLATES.map((tpl) => {
+                    const selected = draftStyle.template === tpl.id;
+                    return (
+                      <button
+                        key={tpl.id}
+                        type="button"
+                        onClick={() =>
+                          setDraftStyle((prev) => ({ ...prev, template: tpl.id }))
+                        }
+                        className={`flex w-full items-center justify-between gap-2 rounded-xl border px-2.5 py-2 text-left transition ${
+                          selected
+                            ? 'border-[#078FF5] bg-[#EBF6FF]/75 ring-1 ring-[#078FF5]/25'
+                            : 'border-slate-200 bg-white hover:bg-slate-50'
+                        }`}
+                      >
+                        <div className="min-w-0">
+                          <div
+                            className={`text-xs font-bold ${
+                              selected ? 'text-[#078FF5]' : 'text-slate-800'
+                            }`}
+                          >
+                            {tpl.label}
+                          </div>
+                          <div className="truncate text-[10px] text-slate-500">
+                            {tpl.description}
+                          </div>
+                        </div>
+                        {selected && (
+                          <Check className="h-4 w-4 shrink-0 text-[#078FF5]" />
+                        )}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
+              {/* 2. Paper Background Pattern */}
+              <div>
+                <div className="mb-1.5 text-[11px] font-bold text-slate-700">
+                  Tipo de Papel
+                </div>
+                <div className="grid grid-cols-4 gap-1.5">
+                  {PAPER_PATTERNS.map((pat) => {
+                    const selected = draftStyle.paper === pat.id;
+                    return (
+                      <button
+                        key={pat.id}
+                        type="button"
+                        onClick={() =>
+                          setDraftStyle((prev) => ({ ...prev, paper: pat.id }))
+                        }
+                        className={`rounded-lg border py-1.5 text-[11px] font-semibold transition ${
+                          selected
+                            ? 'border-[#078FF5] bg-[#078FF5] text-white shadow-sm'
+                            : 'border-slate-200 bg-slate-50 text-slate-700 hover:border-slate-300 hover:bg-white'
+                        }`}
+                      >
+                        {pat.label}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
+              {/* 3. Spacing (when paper is not blank) */}
+              {draftStyle.paper !== 'blank' && (
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-[11px] font-bold text-slate-700">
+                    Espaciado
+                  </span>
+                  <div className="flex items-center gap-1 rounded-lg bg-slate-100 p-0.5">
+                    {GRID_SPACINGS.map((sp) => {
+                      const active = draftStyle.spacing === sp.value;
+                      return (
+                        <button
+                          key={sp.value}
+                          type="button"
+                          onClick={() =>
+                            setDraftStyle((prev) => ({
+                              ...prev,
+                              spacing: sp.value,
+                            }))
+                          }
+                          className={`rounded-md px-2.5 py-1 text-[11px] font-semibold transition ${
+                            active
+                              ? 'bg-white text-[#078FF5] shadow-sm'
+                              : 'text-slate-600 hover:text-slate-900'
+                          }`}
+                        >
+                          {sp.label}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
+
+              {/* 4. Cornell Column Customization */}
+              {draftStyle.template === 'cornell' && (
+                <div className="rounded-xl border border-slate-200 bg-[#F8FAFC] p-2.5 space-y-2">
+                  <div>
+                    <label className="mb-1 block text-[10px] font-bold uppercase tracking-wider text-slate-500">
+                      Título columna izquierda
+                    </label>
+                    <input
+                      type="text"
+                      maxLength={36}
+                      value={draftStyle.cornellTitle}
+                      onChange={(e) =>
+                        setDraftStyle((prev) => ({
+                          ...prev,
+                          cornellTitle: e.target.value,
+                        }))
+                      }
+                      placeholder="CONCEPTOS / COMANDOS"
+                      className="w-full rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-800 outline-none focus:border-[#078FF5]"
+                    />
+                  </div>
+                  <div className="flex items-center justify-between">
+                    <span className="text-[11px] font-semibold text-slate-600">
+                      Ancho columna
+                    </span>
+                    <div className="flex items-center gap-1">
+                      {[20, 24, 28].map((pct) => (
+                        <button
+                          key={pct}
+                          type="button"
+                          onClick={() =>
+                            setDraftStyle((prev) => ({
+                              ...prev,
+                              cornellWidthPct: pct,
+                            }))
+                          }
+                          className={`rounded-md px-2 py-0.5 text-[11px] font-bold transition ${
+                            draftStyle.cornellWidthPct === pct
+                              ? 'bg-[#078FF5] text-white'
+                              : 'bg-white text-slate-600 ring-1 ring-slate-200 hover:text-[#078FF5]'
+                          }`}
+                        >
+                          {pct}%
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                </div>
+              )}
+
+              {/* 5. Header / Footer toggles */}
+              <div className="flex items-center justify-between gap-2 border-t border-slate-100 pt-2.5 text-xs">
+                <label className="inline-flex cursor-pointer items-center gap-1.5 font-medium text-slate-700">
+                  <input
+                    type="checkbox"
+                    checked={draftStyle.showHeader}
+                    onChange={(e) =>
+                      setDraftStyle((prev) => ({
+                        ...prev,
+                        showHeader: e.target.checked,
+                      }))
+                    }
+                    className="h-3.5 w-3.5 rounded accent-[#078FF5]"
+                  />
+                  <span>Cabecera TiQAL</span>
+                </label>
+                <label className="inline-flex cursor-pointer items-center gap-1.5 font-medium text-slate-700">
+                  <input
+                    type="checkbox"
+                    checked={draftStyle.showFooter}
+                    onChange={(e) =>
+                      setDraftStyle((prev) => ({
+                        ...prev,
+                        showFooter: e.target.checked,
+                      }))
+                    }
+                    className="h-3.5 w-3.5 rounded accent-[#078FF5]"
+                  />
+                  <span>Pie / Firma</span>
+                </label>
+              </div>
+
+              {/* 6. Apply Scope Actions */}
+              <div className="grid grid-cols-2 gap-2 pt-0.5">
+                <button
+                  type="button"
+                  onClick={() => {
+                    onApplySheetStyle(draftStyle, 'page');
+                    setTemplateMenuOpen(false);
+                  }}
+                  className="rounded-xl border border-[#078FF5]/40 bg-[#EBF6FF] py-2 text-xs font-bold text-[#078FF5] transition hover:bg-[#078FF5] hover:text-white"
+                >
+                  Solo esta hoja
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    onApplySheetStyle(draftStyle, 'all');
+                    setTemplateMenuOpen(false);
+                  }}
+                  className="rounded-xl bg-[#078FF5] py-2 text-xs font-bold text-white shadow-sm shadow-[#078FF5]/25 transition hover:bg-[#0572C4]"
+                >
+                  Todo el cuaderno
+                </button>
+              </div>
+            </div>
+          )}
+        </div>
+
         {/* Center Active Page Quick Action */}
         <button
           type="button"
@@ -388,7 +659,6 @@ export const TopBar: React.FC<TopBarProps> = ({
           <Plus className="h-4 w-4" />
         </button>
 
-        {/* Import / Export JSON Backup */}
         <input
           ref={fileInputRef}
           type="file"
@@ -419,7 +689,6 @@ export const TopBar: React.FC<TopBarProps> = ({
           </button>
         </div>
 
-        {/* Export Multi-page PDF */}
         <button
           type="button"
           disabled={isExportingPdf}

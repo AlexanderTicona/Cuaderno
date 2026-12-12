@@ -20,15 +20,22 @@ import { exportNotebookToPdf } from './services/pdfExport';
 import { isPrivateAuthRequired } from './services/supabase';
 import {
   appendNextTiqalPage,
+  applySheetStyleToPages,
   extractPageFrames,
+  extractPageSheetStyle,
   insertStickyNoteInScene,
   removePageFrame,
   renamePageFrame,
   resizeNotebookPages,
   resolvePageConfig,
+  SHEET_TEMPLATES,
   type StickyNoteColorPreset,
 } from './templates/tiqalTemplate';
-import type { PageDimensions, PageFormat } from './types/notebook';
+import type {
+  PageDimensions,
+  PageFormat,
+  SheetTemplateStyle,
+} from './types/notebook';
 
 export const App: React.FC = () => {
   const {
@@ -45,6 +52,7 @@ export const App: React.FC = () => {
     selectNotebook,
     createNewNotebook,
     updateActivePageFormat,
+    updateActiveTemplateStyle,
     renameExistingNotebook,
     duplicateExistingNotebook,
     deleteExistingNotebook,
@@ -101,6 +109,16 @@ export const App: React.FC = () => {
     const idx = pages.findIndex((p) => p.id === activePageId);
     return idx >= 0 ? idx + 1 : 1;
   }, [pages, activePageId]);
+
+  const activePageStyle = useMemo(
+    () =>
+      extractPageSheetStyle(
+        liveElements,
+        activePageId ?? pages[0]?.id ?? null,
+        activeNotebook?.meta.defaultTemplateStyle,
+      ),
+    [liveElements, activePageId, pages, activeNotebook?.meta.defaultTemplateStyle],
+  );
 
   const thumbnails = usePageThumbnails({
     notebookId: activeNotebook?.meta.id,
@@ -237,6 +255,60 @@ export const App: React.FC = () => {
     [activeNotebook, activePageId, showToast, updateActivePageFormat],
   );
 
+  const handleApplySheetStyle = useCallback(
+    async (style: SheetTemplateStyle, scope: 'page' | 'all') => {
+      if (!activeNotebook) return;
+      const api = excalidrawApiRef.current;
+      if (!api) return;
+
+      const currentElements = api.getSceneElementsIncludingDeleted();
+      const { elements: styledElements, files: newTemplateFiles } =
+        applySheetStyleToPages({
+          existingElements: currentElements,
+          style,
+          scope,
+          targetFrameId: activePageId ?? pages[0]?.id ?? null,
+        });
+
+      api.addFiles(Object.values(newTemplateFiles));
+      api.updateScene({ elements: styledElements });
+      window.requestAnimationFrame(() => api.refresh());
+
+      const mergedFiles: BinaryFiles = {
+        ...api.getFiles(),
+        ...newTemplateFiles,
+      };
+
+      setLiveElements(styledElements);
+      setLiveFiles(mergedFiles);
+      setSceneVersion(getSceneVersion(styledElements));
+
+      await updateActiveTemplateStyle(
+        style,
+        scope === 'all',
+        styledElements,
+        api.getAppState(),
+        mergedFiles,
+      );
+
+      const tplLabel =
+        SHEET_TEMPLATES.find((t) => t.id === style.template)?.label ??
+        style.template;
+      showToast(
+        scope === 'all'
+          ? `Plantilla "${tplLabel}" aplicada a todo el cuaderno`
+          : `Plantilla "${tplLabel}" aplicada a la hoja actual`,
+      );
+    },
+    [
+      activeNotebook,
+      activePageId,
+      pages,
+      showToast,
+      updateActiveTemplateStyle,
+    ],
+  );
+
   const handleAddPage = useCallback(() => {
     if (!activeNotebook) return;
     const api = excalidrawApiRef.current;
@@ -248,6 +320,7 @@ export const App: React.FC = () => {
         currentElements,
         activeNotebook.meta.pageFormat,
         activeNotebook.meta.customDimensions,
+        activePageStyle,
       );
 
     api.addFiles(Object.values(templateFiles));
@@ -275,7 +348,7 @@ export const App: React.FC = () => {
     });
 
     showToast(`Página ${pages.length + 1} creada con plantilla TiQAL`);
-  }, [activeNotebook, pages.length, scheduleSceneSave, showToast]);
+  }, [activeNotebook, activePageStyle, pages.length, scheduleSceneSave, showToast]);
 
   const handleInsertStickyNote = useCallback(
     (preset: StickyNoteColorPreset) => {
@@ -448,6 +521,7 @@ export const App: React.FC = () => {
         activeNotebook={activeNotebook.meta}
         activePageNumber={activePageNumber}
         totalPages={Math.max(pages.length, 1)}
+        activePageStyle={activePageStyle}
         sidebarOpen={sidebarOpen}
         isSaving={isSaving}
         isExportingPdf={isExportingPdf}
@@ -456,6 +530,7 @@ export const App: React.FC = () => {
         onToggleSidebar={handleToggleSidebar}
         onOpenNotebooks={() => setNotebookModalOpen(true)}
         onChangePageFormat={(fmt, dims) => void handleChangePageFormat(fmt, dims)}
+        onApplySheetStyle={(style, scope) => void handleApplySheetStyle(style, scope)}
         onCenterPage={handleCenterCurrentPage}
         onAddPage={handleAddPage}
         onExportPdf={() => void handleExportPdf()}

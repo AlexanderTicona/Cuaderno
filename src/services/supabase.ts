@@ -8,7 +8,7 @@ import type { BinaryFileData, BinaryFiles } from '@excalidraw/excalidraw/types';
 import { restoreElements } from '@excalidraw/excalidraw';
 import {
   ensureTiqalFrameZOrder,
-  getTemplateBinaryFiles,
+  getTemplateBinaryFilesForElements,
 } from '../templates/tiqalTemplate';
 import type {
   NotebookCategory,
@@ -255,7 +255,7 @@ async function mapRowToNotebook(
     appState: (row.app_state ?? {}) as NotebookFull['appState'],
     files: {
       ...remoteFiles,
-      ...getTemplateBinaryFiles(format),
+      ...getTemplateBinaryFilesForElements(elements, format),
     },
   };
 }

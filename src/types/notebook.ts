@@ -6,6 +6,22 @@ import type {
 
 export type PageFormat = 'A4' | 'A4-H' | 'Letter' | 'A3' | '16:9' | 'custom';
 
+export type SheetTemplateId = 'cornell' | 'minimal' | 'classic';
+
+export type PaperPattern = 'dots' | 'grid' | 'lined' | 'blank';
+
+export type GridSpacing = 16 | 20 | 28;
+
+export interface SheetTemplateStyle {
+  template: SheetTemplateId;
+  paper: PaperPattern;
+  spacing: GridSpacing;
+  showHeader: boolean;
+  showFooter: boolean;
+  cornellTitle: string;
+  cornellWidthPct: number; // e.g. 20, 24, 28
+}
+
 export interface PageDimensions {
   width: number;
   height: number;
@@ -32,6 +48,7 @@ export interface NotebookMeta {
   category: NotebookCategory;
   pageFormat: PageFormat;
   customDimensions?: PageDimensions;
+  defaultTemplateStyle?: SheetTemplateStyle;
   pageCount: number;
   createdAt: number;
   updatedAt: number;

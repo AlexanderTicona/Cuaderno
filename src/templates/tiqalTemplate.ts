@@ -16,10 +16,14 @@ import type {
 import logoTiqalDataUrl from '../assets/logo-tiqal.png?inline';
 import firmaAlexanderDataUrl from '../assets/firma-alexander.png?inline';
 import type {
+  GridSpacing,
   PageDimensions,
   PageFormat,
   PageFrameInfo,
+  PaperPattern,
   PersistedAppState,
+  SheetTemplateId,
+  SheetTemplateStyle,
 } from '../types/notebook';
 
 export interface PageFormatConfig {
@@ -44,7 +48,7 @@ export const PAGE_FORMATS: Record<PageFormat, PageFormatConfig> = {
     width: 794,
     height: 1123,
     gapY: 88,
-    headerHeight: 74,
+    headerHeight: 82,
     footerHeight: 46,
     pdfOrientation: 'portrait',
   },
@@ -56,7 +60,7 @@ export const PAGE_FORMATS: Record<PageFormat, PageFormatConfig> = {
     width: 1123,
     height: 794,
     gapY: 88,
-    headerHeight: 72,
+    headerHeight: 78,
     footerHeight: 46,
     pdfOrientation: 'landscape',
   },
@@ -68,7 +72,7 @@ export const PAGE_FORMATS: Record<PageFormat, PageFormatConfig> = {
     width: 816,
     height: 1056,
     gapY: 88,
-    headerHeight: 74,
+    headerHeight: 82,
     footerHeight: 46,
     pdfOrientation: 'portrait',
   },
@@ -80,7 +84,7 @@ export const PAGE_FORMATS: Record<PageFormat, PageFormatConfig> = {
     width: 1123,
     height: 1587,
     gapY: 96,
-    headerHeight: 80,
+    headerHeight: 88,
     footerHeight: 50,
     pdfOrientation: 'portrait',
   },
@@ -92,7 +96,7 @@ export const PAGE_FORMATS: Record<PageFormat, PageFormatConfig> = {
     width: 1280,
     height: 720,
     gapY: 88,
-    headerHeight: 70,
+    headerHeight: 76,
     footerHeight: 44,
     pdfOrientation: 'landscape',
   },
@@ -104,7 +108,7 @@ export const PAGE_FORMATS: Record<PageFormat, PageFormatConfig> = {
     width: 900,
     height: 1200,
     gapY: 88,
-    headerHeight: 74,
+    headerHeight: 82,
     footerHeight: 46,
     pdfOrientation: 'portrait',
   },
@@ -117,6 +121,68 @@ export const PRESET_PAGE_FORMATS: PageFormat[] = [
   'A3',
   '16:9',
 ];
+
+export const SHEET_TEMPLATES: Array<{
+  id: SheetTemplateId;
+  label: string;
+  shortLabel: string;
+  description: string;
+}> = [
+  {
+    id: 'cornell',
+    label: 'Cornell Clases',
+    shortLabel: 'Cornell',
+    description: 'Columna izquierda de conceptos + zona de dibujo',
+  },
+  {
+    id: 'minimal',
+    label: 'Minimalista Editorial',
+    shortLabel: 'Minimalista',
+    description: 'Estilo Goodnotes Pro, máxima limpieza visual',
+  },
+  {
+    id: 'classic',
+    label: 'Clásica TiQAL',
+    shortLabel: 'Clásica',
+    description: 'Franja superior azul/naranja y marcas técnicas',
+  },
+];
+
+export const PAPER_PATTERNS: Array<{
+  id: PaperPattern;
+  label: string;
+}> = [
+  { id: 'dots', label: 'Puntos' },
+  { id: 'grid', label: 'Cuadriculado' },
+  { id: 'lined', label: 'Rayado' },
+  { id: 'blank', label: 'Blanco' },
+];
+
+export const GRID_SPACINGS: Array<{ value: GridSpacing; label: string }> = [
+  { value: 16, label: 'Fino' },
+  { value: 20, label: 'Medio' },
+  { value: 28, label: 'Amplio' },
+];
+
+export const DEFAULT_SHEET_STYLE: SheetTemplateStyle = {
+  template: 'cornell',
+  paper: 'dots',
+  spacing: 20,
+  showHeader: true,
+  showFooter: true,
+  cornellTitle: 'CONCEPTOS / COMANDOS',
+  cornellWidthPct: 24,
+};
+
+export const LEGACY_CLASSIC_STYLE: SheetTemplateStyle = {
+  template: 'classic',
+  paper: 'grid',
+  spacing: 20,
+  showHeader: true,
+  showFooter: true,
+  cornellTitle: 'CONCEPTOS / COMANDOS',
+  cornellWidthPct: 24,
+};
 
 export const TIQAL_COLORS = {
   blue: '#078FF5',
@@ -139,6 +205,37 @@ const FIRMA_FILE_ID = 'tiqal-firma-alexander-v1' as FileId;
 const LOGO_ASPECT_RATIO = 544 / 140; // ~3.8857
 const FIRMA_ASPECT_RATIO = 456 / 100; // 4.56
 
+export function normalizeSheetStyle(
+  style?: Partial<SheetTemplateStyle>,
+): SheetTemplateStyle {
+  return {
+    template:
+      style?.template === 'minimal' ||
+      style?.template === 'classic' ||
+      style?.template === 'cornell'
+        ? style.template
+        : DEFAULT_SHEET_STYLE.template,
+    paper:
+      style?.paper === 'grid' ||
+      style?.paper === 'lined' ||
+      style?.paper === 'blank' ||
+      style?.paper === 'dots'
+        ? style.paper
+        : DEFAULT_SHEET_STYLE.paper,
+    spacing:
+      style?.spacing === 16 || style?.spacing === 20 || style?.spacing === 28
+        ? style.spacing
+        : 20,
+    showHeader: style?.showHeader ?? true,
+    showFooter: style?.showFooter ?? true,
+    cornellTitle: (style?.cornellTitle ?? 'CONCEPTOS / COMANDOS').slice(0, 36),
+    cornellWidthPct:
+      typeof style?.cornellWidthPct === 'number'
+        ? Math.min(34, Math.max(18, Math.round(style.cornellWidthPct)))
+        : 24,
+  };
+}
+
 export function resolvePageConfig(
   format: PageFormat,
   customDimensions?: PageDimensions,
@@ -158,8 +255,35 @@ export function resolvePageConfig(
   return base;
 }
 
-function getGridFileId(width: number, height: number): FileId {
-  return `tiqal-eng-grid-${width}x${height}-v2` as FileId;
+function escapeXml(str: string): string {
+  return str
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&apos;');
+}
+
+function quickHash(str: string): string {
+  let h = 2166136261;
+  for (let i = 0; i < str.length; i++) {
+    h ^= str.charCodeAt(i);
+    h = Math.imul(h, 16777619);
+  }
+  return (h >>> 0).toString(36).slice(0, 6);
+}
+
+function getSheetFileId(
+  width: number,
+  height: number,
+  style: SheetTemplateStyle,
+): FileId {
+  const s = normalizeSheetStyle(style);
+  const titleTag =
+    s.template === 'cornell'
+      ? `-${s.cornellWidthPct}-${quickHash(s.cornellTitle)}`
+      : '';
+  return `tiqal-sheet-v3-${s.template}-${s.paper}-${s.spacing}-${width}x${height}-h${s.showHeader ? 1 : 0}-f${s.showFooter ? 1 : 0}${titleTag}` as FileId;
 }
 
 function svgToDataURL(svg: string): DataURL {
@@ -171,76 +295,198 @@ function svgToDataURL(svg: string): DataURL {
   return `data:image/svg+xml;base64,${btoa(binary)}` as DataURL;
 }
 
+function buildPaperPatternDefs(paper: PaperPattern, spacing: GridSpacing): {
+  defs: string;
+  fillUrl: string | null;
+} {
+  if (paper === 'blank') {
+    return { defs: '', fillUrl: null };
+  }
+
+  if (paper === 'dots') {
+    const cx = Math.round(spacing / 2);
+    return {
+      defs: `<pattern id="paperPat" width="${spacing}" height="${spacing}" patternUnits="userSpaceOnUse">
+        <circle cx="${cx}" cy="${cx}" r="1.1" fill="#CBD5E1"/>
+      </pattern>`,
+      fillUrl: 'url(#paperPat)',
+    };
+  }
+
+  if (paper === 'lined') {
+    const lineStep = Math.max(22, Math.round(spacing * 1.4));
+    return {
+      defs: `<pattern id="paperPat" width="100" height="${lineStep}" patternUnits="userSpaceOnUse">
+        <line x1="0" y1="${lineStep}" x2="100" y2="${lineStep}" stroke="#E2E8F0" stroke-width="0.95"/>
+      </pattern>`,
+      fillUrl: 'url(#paperPat)',
+    };
+  }
+
+  // Default: engineering millimeter grid (minor + major 5x)
+  const major = spacing * 5;
+  return {
+    defs: `<pattern id="minorGrid" width="${spacing}" height="${spacing}" patternUnits="userSpaceOnUse">
+        <path d="M ${spacing} 0 L 0 0 0 ${spacing}" fill="none" stroke="#EDF2F7" stroke-width="0.85"/>
+      </pattern>
+      <pattern id="paperPat" width="${major}" height="${major}" patternUnits="userSpaceOnUse">
+        <rect width="${major}" height="${major}" fill="url(#minorGrid)"/>
+        <path d="M ${major} 0 L 0 0 0 ${major}" fill="none" stroke="#D8E5F2" stroke-width="1.15"/>
+      </pattern>`,
+    fillUrl: 'url(#paperPat)',
+  };
+}
+
 /**
- * Generates crisp vector millimeter/engineering paper SVG for any page dimensions.
- * Clean white header & footer zones frame a subtle 20px / 100px technical grid.
+ * Generates crisp vector SVG background for any combination of:
+ * - Template: 'cornell' (Propuesta C), 'minimal' (Propuesta A), 'classic' (TiQAL actual)
+ * - Paper: 'dots', 'grid', 'lined', 'blank'
+ * - Spacing: 16 | 20 | 28 px
+ * - Header/Footer toggles + Cornell column heading & width
  */
-function buildEngineeringGridSvg(
+function buildSheetSvg(
   width: number,
   height: number,
-  headerHeight: number,
-  footerHeight: number,
+  style: SheetTemplateStyle,
 ): string {
-  const gridTop = headerHeight;
-  const gridHeight = Math.max(100, height - headerHeight - footerHeight);
-  const orangeBarWidth = Math.min(130, Math.round(width * 0.14));
+  const s = normalizeSheetStyle(style);
+  const { defs, fillUrl } = buildPaperPatternDefs(s.paper, s.spacing);
+
+  const footerH = s.showFooter ? 48 : 16;
+  const headerH = s.showHeader
+    ? s.template === 'cornell'
+      ? 96
+      : s.template === 'minimal'
+        ? 84
+        : 78
+    : 16;
+
+  const bodyTop = headerH;
+  const bodyBottom = height - footerH;
+  const bodyHeight = Math.max(100, bodyBottom - bodyTop);
+
+  let chromeSvg = '';
+
+  if (s.template === 'cornell') {
+    const padX = 22;
+    const innerW = width - padX * 2;
+    const colW = Math.round((innerW * s.cornellWidthPct) / 100);
+    const colGap = 14;
+    const rightX = padX + colW + colGap;
+    const rightW = Math.max(180, width - padX - rightX);
+    const safeCornellTitle = escapeXml(
+      s.cornellTitle.trim() || 'CONCEPTOS / COMANDOS',
+    );
+
+    const paperArea = fillUrl
+      ? `<rect x="${rightX}" y="${bodyTop + 6}" width="${rightW}" height="${Math.max(80, bodyHeight - 16)}" fill="${fillUrl}"/>`
+      : '';
+
+    const headerCard = s.showHeader
+      ? `<g>
+          <rect x="${padX}" y="18" width="${innerW}" height="66" rx="12" fill="#F8FAFC" stroke="#E2E8F0" stroke-width="1.2"/>
+          <!-- Pill accent (#078FF5 + #FF9800 tip) -->
+          <rect x="${padX + 14}" y="28" width="84" height="18" rx="9" fill="#078FF5"/>
+          <path d="M ${padX + 92} 28 L ${padX + 100} 28 A 9 9 0 0 1 ${padX + 100} 46 L ${padX + 92} 46 Z" fill="#FF9800"/>
+        </g>`
+      : '';
+
+    const cornellCol = `<g>
+        <rect x="${padX}" y="${bodyTop + 6}" width="${colW}" height="${Math.max(80, bodyHeight - 16)}" rx="8" fill="#F8FAFC" stroke="#E2E8F0" stroke-width="1"/>
+        <text x="${padX + 14}" y="${bodyTop + 28}" font-family="Plus Jakarta Sans, Inter, Segoe UI, Arial, sans-serif" font-weight="700" font-size="10" letter-spacing="0.7" fill="#334155">${safeCornellTitle}</text>
+        <line x1="${padX + 14}" y1="${bodyTop + 36}" x2="${padX + Math.min(colW - 14, 54)}" y2="${bodyTop + 36}" stroke="#078FF5" stroke-width="2" stroke-linecap="round"/>
+        <line x1="${padX + colW + Math.round(colGap / 2)}" y1="${bodyTop + 6}" x2="${padX + colW + Math.round(colGap / 2)}" y2="${bodyBottom - 10}" stroke="#CBD5E1" stroke-width="1" stroke-dasharray="3 4"/>
+      </g>`;
+
+    const footerLine = s.showFooter
+      ? `<line x1="${padX}" y1="${bodyBottom}" x2="${width - padX}" y2="${bodyBottom}" stroke="#E2E8F0" stroke-width="1.1"/>`
+      : '';
+
+    chromeSvg = `${paperArea}${cornellCol}${headerCard}${footerLine}`;
+  } else if (s.template === 'minimal') {
+    const padX = 28;
+    const paperArea = fillUrl
+      ? `<rect x="${padX}" y="${bodyTop}" width="${width - padX * 2}" height="${bodyHeight}" fill="${fillUrl}"/>`
+      : '';
+
+    const headerAccent = s.showHeader
+      ? `<g>
+          <!-- Sleek vertical blue bar + orange square accent (Propuesta A) -->
+          <rect x="${padX}" y="22" width="4.5" height="30" rx="2.25" fill="#078FF5"/>
+          <rect x="${padX}" y="56" width="4.5" height="4.5" rx="1.2" fill="#FF9800"/>
+        </g>`
+      : '';
+
+    const footerMinimal = s.showFooter
+      ? `<g>
+          <line x1="${padX}" y1="${bodyBottom}" x2="${width - padX}" y2="${bodyBottom}" stroke="#E2E8F0" stroke-width="1"/>
+          <rect x="${width - padX - 42}" y="${bodyBottom + 13}" width="42" height="22" rx="11" fill="#FFFFFF" stroke="#CBD5E1" stroke-width="1.1"/>
+        </g>`
+      : '';
+
+    chromeSvg = `${paperArea}${headerAccent}${footerMinimal}`;
+  } else {
+    // Classic TiQAL template (preserved + supports all 4 paper patterns)
+    const orangeBarWidth = Math.min(130, Math.round(width * 0.14));
+    const paperArea = fillUrl
+      ? `<rect x="0" y="${bodyTop}" width="${width}" height="${bodyHeight}" fill="${fillUrl}"/>`
+      : '';
+
+    const headerClassic = s.showHeader
+      ? `<g>
+          <rect x="0" y="0" width="${width}" height="${bodyTop}" fill="#FFFFFF"/>
+          <rect x="0" y="0" width="${width}" height="5" fill="#078FF5"/>
+          <rect x="${width - orangeBarWidth}" y="0" width="${orangeBarWidth}" height="5" fill="#FF9800"/>
+          <line x1="20" y1="${bodyTop}" x2="${width - 20}" y2="${bodyTop}" stroke="#CBD5E1" stroke-width="1.2"/>
+          <path d="M 20 ${bodyTop + 10} L 20 ${bodyTop} L 30 ${bodyTop}" fill="none" stroke="#078FF5" stroke-width="1.4" stroke-opacity="0.55"/>
+          <path d="M ${width - 30} ${bodyTop} L ${width - 20} ${bodyTop} L ${width - 20} ${bodyTop + 10}" fill="none" stroke="#078FF5" stroke-width="1.4" stroke-opacity="0.55"/>
+        </g>`
+      : `<g>
+          <rect x="0" y="0" width="${width}" height="4" fill="#078FF5"/>
+          <rect x="${width - orangeBarWidth}" y="0" width="${orangeBarWidth}" height="4" fill="#FF9800"/>
+        </g>`;
+
+    const footerClassic = s.showFooter
+      ? `<g>
+          <rect x="0" y="${bodyBottom}" width="${width}" height="${footerH}" fill="#FFFFFF"/>
+          <line x1="20" y1="${bodyBottom}" x2="${width - 20}" y2="${bodyBottom}" stroke="#E2E8F0" stroke-width="1.1"/>
+          <path d="M 20 ${bodyBottom - 10} L 20 ${bodyBottom} L 30 ${bodyBottom}" fill="none" stroke="#078FF5" stroke-width="1.4" stroke-opacity="0.55"/>
+          <path d="M ${width - 30} ${bodyBottom} L ${width - 20} ${bodyBottom} L ${width - 20} ${bodyBottom - 10}" fill="none" stroke="#078FF5" stroke-width="1.4" stroke-opacity="0.55"/>
+        </g>`
+      : '';
+
+    chromeSvg = `${paperArea}${headerClassic}${footerClassic}`;
+  }
 
   return `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}">
-  <defs>
-    <pattern id="minorGrid" width="20" height="20" patternUnits="userSpaceOnUse">
-      <path d="M 20 0 L 0 0 0 20" fill="none" stroke="#EDF2F7" stroke-width="0.9"/>
-    </pattern>
-    <pattern id="majorGrid" width="100" height="100" patternUnits="userSpaceOnUse">
-      <rect width="100" height="100" fill="url(#minorGrid)"/>
-      <path d="M 100 0 L 0 0 0 100" fill="none" stroke="#D8E5F2" stroke-width="1.15"/>
-    </pattern>
-  </defs>
-  <!-- Pure white engineering sheet -->
+  <defs>${defs}</defs>
   <rect x="0" y="0" width="${width}" height="${height}" fill="#FFFFFF"/>
-  <!-- Millimeter engineering grid area -->
-  <rect x="0" y="${gridTop}" width="${width}" height="${gridHeight}" fill="url(#majorGrid)"/>
-  <!-- Clean header & footer white strips -->
-  <rect x="0" y="0" width="${width}" height="${headerHeight}" fill="#FFFFFF"/>
-  <rect x="0" y="${height - footerHeight}" width="${width}" height="${footerHeight}" fill="#FFFFFF"/>
-  <!-- Crisp outer sheet border -->
+  ${chromeSvg}
   <rect x="0.75" y="0.75" width="${width - 1.5}" height="${height - 1.5}" fill="none" stroke="#CBD5E1" stroke-width="1.5"/>
-  <!-- Top TiQAL brand accent stripe (#078FF5 + #FF9800) -->
-  <rect x="0" y="0" width="${width}" height="5" fill="#078FF5"/>
-  <rect x="${width - orangeBarWidth}" y="0" width="${orangeBarWidth}" height="5" fill="#FF9800"/>
-  <!-- Header and footer hairline dividers -->
-  <line x1="20" y1="${headerHeight}" x2="${width - 20}" y2="${headerHeight}" stroke="#CBD5E1" stroke-width="1.2"/>
-  <line x1="20" y1="${height - footerHeight}" x2="${width - 20}" y2="${height - footerHeight}" stroke="#E2E8F0" stroke-width="1.1"/>
-  <!-- Subtle technical corner registration ticks -->
-  <path d="M 20 ${gridTop + 10} L 20 ${gridTop} L 30 ${gridTop}" fill="none" stroke="#078FF5" stroke-width="1.4" stroke-opacity="0.55"/>
-  <path d="M ${width - 30} ${gridTop} L ${width - 20} ${gridTop} L ${width - 20} ${gridTop + 10}" fill="none" stroke="#078FF5" stroke-width="1.4" stroke-opacity="0.55"/>
-  <path d="M 20 ${height - footerHeight - 10} L 20 ${height - footerHeight} L 30 ${height - footerHeight}" fill="none" stroke="#078FF5" stroke-width="1.4" stroke-opacity="0.55"/>
-  <path d="M ${width - 30} ${height - footerHeight} L ${width - 20} ${height - footerHeight} L ${width - 20} ${height - footerHeight - 10}" fill="none" stroke="#078FF5" stroke-width="1.4" stroke-opacity="0.55"/>
 </svg>`;
 }
 
-const gridFileCache = new Map<string, BinaryFileData>();
+const sheetFileCache = new Map<string, BinaryFileData>();
 
-function getOrCreateGridBinaryFile(cfg: PageFormatConfig): BinaryFileData {
-  const fileId = getGridFileId(cfg.width, cfg.height);
-  const cached = gridFileCache.get(fileId);
+function getOrCreateSheetBinaryFile(
+  width: number,
+  height: number,
+  style: SheetTemplateStyle,
+): BinaryFileData {
+  const normalized = normalizeSheetStyle(style);
+  const fileId = getSheetFileId(width, height, normalized);
+  const cached = sheetFileCache.get(fileId);
   if (cached) return cached;
 
   const now = Date.now();
   const file: BinaryFileData = {
     id: fileId,
     mimeType: 'image/svg+xml',
-    dataURL: svgToDataURL(
-      buildEngineeringGridSvg(
-        cfg.width,
-        cfg.height,
-        cfg.headerHeight,
-        cfg.footerHeight,
-      ),
-    ),
+    dataURL: svgToDataURL(buildSheetSvg(width, height, normalized)),
     created: now,
     lastRetrieved: now,
   };
-  gridFileCache.set(fileId, file);
+  sheetFileCache.set(fileId, file);
   return file;
 }
 
@@ -267,26 +513,90 @@ export function getBrandBinaryFiles(): BinaryFiles {
 export function getTemplateBinaryFiles(
   format: PageFormat,
   customDimensions?: PageDimensions,
+  style?: SheetTemplateStyle,
 ): BinaryFiles {
   const cfg = resolvePageConfig(format, customDimensions);
-  const gridFile = getOrCreateGridBinaryFile(cfg);
+  const resolvedStyle = normalizeSheetStyle(style ?? DEFAULT_SHEET_STYLE);
+  const activeSheet = getOrCreateSheetBinaryFile(
+    cfg.width,
+    cfg.height,
+    resolvedStyle,
+  );
+  const classicSheet = getOrCreateSheetBinaryFile(
+    cfg.width,
+    cfg.height,
+    LEGACY_CLASSIC_STYLE,
+  );
 
-  // Also include legacy v1 grid IDs mapped to fresh grid if needed
-  const legacyIdA4 = 'tiqal-eng-grid-a4-v1' as FileId;
-  const legacyId16x9 = 'tiqal-eng-grid-16x9-v1' as FileId;
+  // Maintain legacy v1/v2 IDs so previously saved notebooks keep rendering cleanly
+  const legacyV1A4 = 'tiqal-eng-grid-a4-v1' as FileId;
+  const legacyV116x9 = 'tiqal-eng-grid-16x9-v1' as FileId;
+  const legacyV2 = `tiqal-eng-grid-${cfg.width}x${cfg.height}-v2` as FileId;
 
   return {
     ...getBrandBinaryFiles(),
-    [gridFile.id]: gridFile,
-    [legacyIdA4]: {
-      ...getOrCreateGridBinaryFile(PAGE_FORMATS.A4),
-      id: legacyIdA4,
+    [activeSheet.id]: activeSheet,
+    [classicSheet.id]: classicSheet,
+    [legacyV2]: { ...classicSheet, id: legacyV2 },
+    [legacyV1A4]: {
+      ...getOrCreateSheetBinaryFile(
+        PAGE_FORMATS.A4.width,
+        PAGE_FORMATS.A4.height,
+        LEGACY_CLASSIC_STYLE,
+      ),
+      id: legacyV1A4,
     },
-    [legacyId16x9]: {
-      ...getOrCreateGridBinaryFile(PAGE_FORMATS['16:9']),
-      id: legacyId16x9,
+    [legacyV116x9]: {
+      ...getOrCreateSheetBinaryFile(
+        PAGE_FORMATS['16:9'].width,
+        PAGE_FORMATS['16:9'].height,
+        LEGACY_CLASSIC_STYLE,
+      ),
+      id: legacyV116x9,
     },
   };
+}
+
+/**
+ * Regenerates ALL vector template SVG files referenced by any page in `elements`.
+ * Ensures multi-template notebooks (e.g. Page 1 Cornell + Page 2 Minimal) render
+ * crisply after loading from IndexedDB or syncing across PC ↔ iPad via Supabase
+ * without ever uploading template SVGs to cloud storage!
+ */
+export function getTemplateBinaryFilesForElements(
+  elements: readonly ExcalidrawElement[],
+  fallbackFormat: PageFormat,
+  fallbackCustomDims?: PageDimensions,
+  fallbackStyle?: SheetTemplateStyle,
+): BinaryFiles {
+  const bundle: BinaryFiles = {
+    ...getTemplateBinaryFiles(fallbackFormat, fallbackCustomDims, fallbackStyle),
+  };
+
+  for (const el of elements) {
+    if (el.isDeleted || el.type !== 'image' || !el.fileId) continue;
+    if (el.customData?.tiqalRole !== 'grid-paper') continue;
+
+    const w = Math.round(el.width);
+    const h = Math.round(el.height);
+    const storedStyle = el.customData?.sheetStyle as
+      | Partial<SheetTemplateStyle>
+      | undefined;
+
+    if (storedStyle) {
+      const sheetFile = getOrCreateSheetBinaryFile(
+        w,
+        h,
+        normalizeSheetStyle(storedStyle),
+      );
+      bundle[el.fileId] = { ...sheetFile, id: el.fileId };
+    } else if (!bundle[el.fileId]) {
+      const legacyFile = getOrCreateSheetBinaryFile(w, h, LEGACY_CLASSIC_STYLE);
+      bundle[el.fileId] = { ...legacyFile, id: el.fileId };
+    }
+  }
+
+  return bundle;
 }
 
 function makeUid(prefix: string): string {
@@ -297,85 +607,144 @@ function makeUid(prefix: string): string {
   return `${prefix}-${rand}`;
 }
 
-export interface CreateTiqalPageOptions {
-  pageNumber: number;
-  format: PageFormat;
-  customDimensions?: PageDimensions;
-  offsetY?: number;
-  title?: string;
-}
-
-export interface CreatedTiqalPage {
-  frameId: string;
-  elements: readonly ExcalidrawElement[];
-  files: BinaryFiles;
-}
-
 /**
- * Computes exact layout geometry for header logo, title, and footer signature
- * inside any sheet width & height.
+ * Computes exact layout positions for header, logo, title, and footer
+ * tailored to each of the 3 templates ('cornell', 'minimal', 'classic').
  */
-function computeTemplateLayout(cfg: PageFormatConfig, offsetY: number) {
-  const { width, height, footerHeight } = cfg;
-  const logoHeight = 28;
-  const logoWidth = Math.round(logoHeight * LOGO_ASPECT_RATIO); // ~109px
-  const logoX = width - logoWidth - 24;
-  const logoY = offsetY + 26;
+function computeTemplateLayout(
+  width: number,
+  height: number,
+  offsetY: number,
+  style: SheetTemplateStyle,
+) {
+  const s = normalizeSheetStyle(style);
+  const footerH = 48;
+
+  const logoHeight = s.template === 'cornell' ? 28 : 26;
+  const logoWidth = Math.round(logoHeight * LOGO_ASPECT_RATIO);
 
   const firmaHeight = 26;
-  const firmaWidth = Math.round(firmaHeight * FIRMA_ASPECT_RATIO); // ~119px
-  const firmaX = 24;
-  const firmaY = offsetY + height - footerHeight + Math.round((footerHeight - firmaHeight) / 2);
+  const firmaWidth = Math.round(firmaHeight * FIRMA_ASPECT_RATIO);
+  const firmaY =
+    offsetY + height - footerH + Math.round((footerH - firmaHeight) / 2);
 
-  const pageNumY = offsetY + height - footerHeight + Math.round((footerHeight - 16) / 2);
-  const titleMaxWidth = Math.max(220, width - logoWidth - 76);
+  if (s.template === 'cornell') {
+    const padX = 22;
+    return {
+      logoX: width - padX - logoWidth - 16,
+      logoY: offsetY + 37,
+      logoWidth,
+      logoHeight,
+      pillVisible: false,
+      pillX: padX + 14,
+      pillY: offsetY + 28,
+      labelX: padX + 24,
+      labelY: offsetY + 30,
+      labelColor: '#FFFFFF',
+      labelPrefix: 'CLASE',
+      titleX: padX + 14,
+      titleY: offsetY + 51,
+      titleFontSize: 18,
+      titleMaxWidth: Math.max(200, width - logoWidth - padX * 2 - 48),
+      firmaX: padX,
+      firmaY,
+      firmaWidth,
+      firmaHeight,
+      pageNumX: width - padX - 74,
+      pageNumY: offsetY + height - footerH + 16,
+      pageNumWidth: 74,
+      pageNumAlign: 'right' as const,
+      pageNumColor: TIQAL_COLORS.blue,
+      pageNumFormat: (padded: string) => `Página ${padded}`,
+    };
+  }
 
+  if (s.template === 'minimal') {
+    const padX = 28;
+    return {
+      logoX: width - padX - logoWidth,
+      logoY: offsetY + 28,
+      logoWidth,
+      logoHeight,
+      pillVisible: false,
+      pillX: padX + 14,
+      pillY: offsetY + 50,
+      labelX: padX + 14,
+      labelY: offsetY + 49,
+      labelColor: TIQAL_COLORS.muted,
+      labelPrefix: 'LÁMINA',
+      titleX: padX + 14,
+      titleY: offsetY + 22,
+      titleFontSize: 19,
+      titleMaxWidth: Math.max(200, width - logoWidth - padX * 2 - 36),
+      firmaX: padX,
+      firmaY,
+      firmaWidth,
+      firmaHeight,
+      pageNumX: width - padX - 42,
+      pageNumY: offsetY + height - footerH + 16,
+      pageNumWidth: 42,
+      pageNumAlign: 'center' as const,
+      pageNumColor: TIQAL_COLORS.ink,
+      pageNumFormat: (padded: string) => padded,
+    };
+  }
+
+  // Classic TiQAL layout
   return {
-    logoX,
-    logoY,
+    logoX: width - logoWidth - 24,
+    logoY: offsetY + 26,
     logoWidth,
     logoHeight,
-    firmaX,
+    pillVisible: true,
+    pillX: 24,
+    pillY: offsetY + 16,
+    labelX: 32,
+    labelY: offsetY + 19,
+    labelColor: TIQAL_COLORS.blue,
+    labelPrefix: 'LÁMINA',
+    titleX: 24,
+    titleY: offsetY + 40,
+    titleFontSize: 18,
+    titleMaxWidth: Math.max(200, width - logoWidth - 76),
+    firmaX: 24,
     firmaY,
     firmaWidth,
     firmaHeight,
-    pageNumY,
-    titleMaxWidth,
+    pageNumX: width - 96,
+    pageNumY: offsetY + height - footerH + 16,
+    pageNumWidth: 72,
+    pageNumAlign: 'right' as const,
+    pageNumColor: TIQAL_COLORS.blue,
+    pageNumFormat: (padded: string) => `Página ${padded}`,
   };
 }
 
-/**
- * Creates a complete locked Excalidraw Frame representing one TiQAL technical page.
- *
- * CRITICAL Z-ORDER INVARIANT FOR EXCALIDRAW FRAMES:
- * Excalidraw's `Scene.insertElement` inserts new elements drawn inside a Frame at
- * `this.getElementIndex(frame.id)` (immediately BEFORE the Frame element in the array).
- * Therefore, ALL locked background/template elements MUST appear BEFORE the `frame`
- * element in the array so every user stroke/shape drawn on the paper renders ON TOP!
- */
-export function createTiqalPage({
-  pageNumber,
-  format,
-  customDimensions,
-  offsetY = 0,
-  title,
-}: CreateTiqalPageOptions): CreatedTiqalPage {
-  const cfg = resolvePageConfig(format, customDimensions);
-  const { width, height } = cfg;
-  const frameId = makeUid(`page-${pageNumber}`);
+function buildTemplateChromeElements(params: {
+  frameId: string;
+  pageNumber: number;
+  width: number;
+  height: number;
+  offsetY: number;
+  pageTitle: string;
+  style: SheetTemplateStyle;
+}): {
+  elements: Record<string, unknown>[];
+  sheetFile: BinaryFileData;
+} {
+  const { frameId, pageNumber, width, height, offsetY, pageTitle } = params;
+  const s = normalizeSheetStyle(params.style);
   const paddedNum = String(pageNumber).padStart(2, '0');
-  const frameName = `Página ${pageNumber}`;
-  const pageTitle = title?.trim() || `Lámina ${paddedNum} — Título técnico`;
-  const gridFile = getOrCreateGridBinaryFile(cfg);
-  const layout = computeTemplateLayout(cfg, offsetY);
+  const sheetFile = getOrCreateSheetBinaryFile(width, height, s);
+  const layout = computeTemplateLayout(width, height, offsetY, s);
   const now = Date.now();
 
-  const rawElements: Record<string, unknown>[] = [
-    // 1. Locked Engineering Millimeter Paper Background Image (BOTTOM LAYER)
+  const items: Record<string, unknown>[] = [
+    // 1. Locked Sheet Background SVG (BOTTOM LAYER)
     {
       id: makeUid('grid'),
       type: 'image',
-      fileId: gridFile.id,
+      fileId: sheetFile.id,
       status: 'saved',
       scale: [1, 1],
       crop: null,
@@ -399,210 +768,269 @@ export function createTiqalPage({
       customData: {
         tiqalTemplate: true,
         tiqalRole: 'grid-paper',
+        sheetStyle: s,
       },
     },
+  ];
 
-    // 2. Locked Header Sheet Pill Background
-    {
-      id: makeUid('pill'),
-      type: 'rectangle',
-      x: 24,
-      y: offsetY + 16,
-      width: 92,
-      height: 20,
-      angle: 0,
-      strokeColor: 'transparent',
-      backgroundColor: '#EBF6FF',
-      fillStyle: 'solid',
-      strokeWidth: 0,
-      strokeStyle: 'solid',
-      roughness: 0,
-      opacity: 100,
-      locked: true,
-      frameId,
-      groupIds: [],
-      roundness: { type: 3, value: 4 },
-      updated: now,
-      customData: {
-        tiqalTemplate: true,
-        tiqalRole: 'sheet-pill',
+  if (s.showHeader) {
+    if (layout.pillVisible) {
+      items.push({
+        id: makeUid('pill'),
+        type: 'rectangle',
+        x: layout.pillX,
+        y: layout.pillY,
+        width: 92,
+        height: 20,
+        angle: 0,
+        strokeColor: 'transparent',
+        backgroundColor: '#EBF6FF',
+        fillStyle: 'solid',
+        strokeWidth: 0,
+        strokeStyle: 'solid',
+        roughness: 0,
+        opacity: 100,
+        locked: true,
+        frameId,
+        groupIds: [],
+        roundness: { type: 3, value: 4 },
+        updated: now,
+        customData: {
+          tiqalTemplate: true,
+          tiqalRole: 'sheet-pill',
+        },
+      });
+    }
+
+    const labelText =
+      s.template === 'minimal'
+        ? `LÁMINA ${paddedNum}  •  CIVIL 3D & BIM`
+        : `${layout.labelPrefix} ${paddedNum}`;
+
+    items.push(
+      {
+        id: makeUid('sheet-label'),
+        type: 'text',
+        x: layout.labelX,
+        y: layout.labelY,
+        width: s.template === 'minimal' ? 210 : 80,
+        height: 15,
+        angle: 0,
+        text: labelText,
+        originalText: labelText,
+        fontSize: 11,
+        fontFamily: FONT_FAMILY.Helvetica,
+        textAlign: 'left',
+        verticalAlign: 'top',
+        strokeColor: layout.labelColor,
+        backgroundColor: 'transparent',
+        fillStyle: 'solid',
+        strokeWidth: 1,
+        strokeStyle: 'solid',
+        roughness: 0,
+        opacity: 100,
+        locked: true,
+        frameId,
+        groupIds: [],
+        roundness: null,
+        autoResize: true,
+        lineHeight: 1.25,
+        containerId: null,
+        updated: now,
+        customData: {
+          tiqalTemplate: true,
+          tiqalRole: 'sheet-label',
+          pageFrameId: frameId,
+        },
       },
-    },
-
-    // 3. Locked Sheet Number Label ("LÁMINA 01")
-    {
-      id: makeUid('sheet-label'),
-      type: 'text',
-      x: 32,
-      y: offsetY + 19,
-      width: 78,
-      height: 15,
-      angle: 0,
-      text: `LÁMINA ${paddedNum}`,
-      originalText: `LÁMINA ${paddedNum}`,
-      fontSize: 11,
-      fontFamily: FONT_FAMILY.Helvetica,
-      textAlign: 'left',
-      verticalAlign: 'top',
-      strokeColor: TIQAL_COLORS.blue,
-      backgroundColor: 'transparent',
-      fillStyle: 'solid',
-      strokeWidth: 1,
-      strokeStyle: 'solid',
-      roughness: 0,
-      opacity: 100,
-      locked: true,
-      frameId,
-      groupIds: [],
-      roundness: null,
-      autoResize: true,
-      lineHeight: 1.25,
-      containerId: null,
-      updated: now,
-      customData: {
-        tiqalTemplate: true,
-        tiqalRole: 'sheet-label',
-        pageFrameId: frameId,
+      {
+        id: makeUid('title'),
+        type: 'text',
+        x: layout.titleX,
+        y: layout.titleY,
+        width: layout.titleMaxWidth,
+        height: 25,
+        angle: 0,
+        text: pageTitle,
+        originalText: pageTitle,
+        fontSize: layout.titleFontSize,
+        fontFamily: FONT_FAMILY.Helvetica,
+        textAlign: 'left',
+        verticalAlign: 'top',
+        strokeColor: TIQAL_COLORS.ink,
+        backgroundColor: 'transparent',
+        fillStyle: 'solid',
+        strokeWidth: 1,
+        strokeStyle: 'solid',
+        roughness: 0,
+        opacity: 100,
+        locked: false,
+        frameId,
+        groupIds: [],
+        roundness: null,
+        autoResize: true,
+        lineHeight: 1.25,
+        containerId: null,
+        updated: now,
+        customData: {
+          tiqalTemplate: true,
+          tiqalRole: 'page-title',
+          pageFrameId: frameId,
+        },
       },
-    },
-
-    // 4. Editable Title Bar Text (double-click to edit)
-    {
-      id: makeUid('title'),
-      type: 'text',
-      x: 24,
-      y: offsetY + 39,
-      width: layout.titleMaxWidth,
-      height: 25,
-      angle: 0,
-      text: pageTitle,
-      originalText: pageTitle,
-      fontSize: 18,
-      fontFamily: FONT_FAMILY.Helvetica,
-      textAlign: 'left',
-      verticalAlign: 'top',
-      strokeColor: TIQAL_COLORS.ink,
-      backgroundColor: 'transparent',
-      fillStyle: 'solid',
-      strokeWidth: 1,
-      strokeStyle: 'solid',
-      roughness: 0,
-      opacity: 100,
-      locked: false,
-      frameId,
-      groupIds: [],
-      roundness: null,
-      autoResize: true,
-      lineHeight: 1.25,
-      containerId: null,
-      updated: now,
-      customData: {
-        tiqalTemplate: true,
-        tiqalRole: 'page-title',
-        pageFrameId: frameId,
+      {
+        id: makeUid('logo'),
+        type: 'image',
+        fileId: LOGO_FILE_ID,
+        status: 'saved',
+        scale: [1, 1],
+        crop: null,
+        x: layout.logoX,
+        y: layout.logoY,
+        width: layout.logoWidth,
+        height: layout.logoHeight,
+        angle: 0,
+        strokeColor: 'transparent',
+        backgroundColor: 'transparent',
+        fillStyle: 'solid',
+        strokeWidth: 0,
+        strokeStyle: 'solid',
+        roughness: 0,
+        opacity: 100,
+        locked: true,
+        frameId,
+        groupIds: [],
+        roundness: null,
+        updated: now,
+        customData: {
+          tiqalTemplate: true,
+          tiqalRole: 'brand-logo',
+        },
       },
-    },
+    );
+  }
 
-    // 5. Locked Official TiQAL Brand Logo (top-right)
-    {
-      id: makeUid('logo'),
-      type: 'image',
-      fileId: LOGO_FILE_ID,
-      status: 'saved',
-      scale: [1, 1],
-      crop: null,
-      x: layout.logoX,
-      y: layout.logoY,
-      width: layout.logoWidth,
-      height: layout.logoHeight,
-      angle: 0,
-      strokeColor: 'transparent',
-      backgroundColor: 'transparent',
-      fillStyle: 'solid',
-      strokeWidth: 0,
-      strokeStyle: 'solid',
-      roughness: 0,
-      opacity: 100,
-      locked: true,
-      frameId,
-      groupIds: [],
-      roundness: null,
-      updated: now,
-      customData: {
-        tiqalTemplate: true,
-        tiqalRole: 'brand-logo',
+  if (s.showFooter) {
+    const pageNumText = layout.pageNumFormat(paddedNum);
+    items.push(
+      {
+        id: makeUid('firma'),
+        type: 'image',
+        fileId: FIRMA_FILE_ID,
+        status: 'saved',
+        scale: [1, 1],
+        crop: null,
+        x: layout.firmaX,
+        y: layout.firmaY,
+        width: layout.firmaWidth,
+        height: layout.firmaHeight,
+        angle: 0,
+        strokeColor: 'transparent',
+        backgroundColor: 'transparent',
+        fillStyle: 'solid',
+        strokeWidth: 0,
+        strokeStyle: 'solid',
+        roughness: 0,
+        opacity: 100,
+        locked: true,
+        frameId,
+        groupIds: [],
+        roundness: null,
+        updated: now,
+        customData: {
+          tiqalTemplate: true,
+          tiqalRole: 'footer-firma',
+        },
       },
-    },
-
-    // 6. Locked Official Alexander Ticona Q. | Autodesk Expert Elite Signature (bottom-left)
-    {
-      id: makeUid('firma'),
-      type: 'image',
-      fileId: FIRMA_FILE_ID,
-      status: 'saved',
-      scale: [1, 1],
-      crop: null,
-      x: layout.firmaX,
-      y: layout.firmaY,
-      width: layout.firmaWidth,
-      height: layout.firmaHeight,
-      angle: 0,
-      strokeColor: 'transparent',
-      backgroundColor: 'transparent',
-      fillStyle: 'solid',
-      strokeWidth: 0,
-      strokeStyle: 'solid',
-      roughness: 0,
-      opacity: 100,
-      locked: true,
-      frameId,
-      groupIds: [],
-      roundness: null,
-      updated: now,
-      customData: {
-        tiqalTemplate: true,
-        tiqalRole: 'footer-firma',
+      {
+        id: makeUid('page-num'),
+        type: 'text',
+        x: layout.pageNumX,
+        y: layout.pageNumY,
+        width: layout.pageNumWidth,
+        height: 16,
+        angle: 0,
+        text: pageNumText,
+        originalText: pageNumText,
+        fontSize: 12,
+        fontFamily: FONT_FAMILY.Helvetica,
+        textAlign: layout.pageNumAlign,
+        verticalAlign: 'top',
+        strokeColor: layout.pageNumColor,
+        backgroundColor: 'transparent',
+        fillStyle: 'solid',
+        strokeWidth: 1,
+        strokeStyle: 'solid',
+        roughness: 0,
+        opacity: 100,
+        locked: true,
+        frameId,
+        groupIds: [],
+        roundness: null,
+        autoResize: true,
+        lineHeight: 1.25,
+        containerId: null,
+        updated: now,
+        customData: {
+          tiqalTemplate: true,
+          tiqalRole: 'footer-page-number',
+          pageFrameId: frameId,
+        },
       },
-    },
+    );
+  }
 
-    // 7. Locked Footer Page Counter (bottom-right)
-    {
-      id: makeUid('page-num'),
-      type: 'text',
-      x: width - 96,
-      y: layout.pageNumY,
-      width: 72,
-      height: 16,
-      angle: 0,
-      text: `Página ${paddedNum}`,
-      originalText: `Página ${paddedNum}`,
-      fontSize: 12,
-      fontFamily: FONT_FAMILY.Helvetica,
-      textAlign: 'right',
-      verticalAlign: 'top',
-      strokeColor: TIQAL_COLORS.blue,
-      backgroundColor: 'transparent',
-      fillStyle: 'solid',
-      strokeWidth: 1,
-      strokeStyle: 'solid',
-      roughness: 0,
-      opacity: 100,
-      locked: true,
-      frameId,
-      groupIds: [],
-      roundness: null,
-      autoResize: true,
-      lineHeight: 1.25,
-      containerId: null,
-      updated: now,
-      customData: {
-        tiqalTemplate: true,
-        tiqalRole: 'footer-page-number',
-        pageFrameId: frameId,
-      },
-    },
+  return { elements: items, sheetFile };
+}
 
-    // 8. Master Frame MUST BE LAST so Excalidraw inserts user drawings BEFORE it (ABOVE the paper!)
+export interface CreateTiqalPageOptions {
+  pageNumber: number;
+  format: PageFormat;
+  customDimensions?: PageDimensions;
+  style?: SheetTemplateStyle;
+  offsetY?: number;
+  title?: string;
+}
+
+export interface CreatedTiqalPage {
+  frameId: string;
+  elements: readonly ExcalidrawElement[];
+  files: BinaryFiles;
+}
+
+/**
+ * Creates a complete locked Excalidraw Frame representing one TiQAL technical page.
+ * Master Frame is always placed LAST so Excalidraw inserts user drawings ABOVE the paper.
+ */
+export function createTiqalPage({
+  pageNumber,
+  format,
+  customDimensions,
+  style,
+  offsetY = 0,
+  title,
+}: CreateTiqalPageOptions): CreatedTiqalPage {
+  const cfg = resolvePageConfig(format, customDimensions);
+  const resolvedStyle = normalizeSheetStyle(style ?? DEFAULT_SHEET_STYLE);
+  const { width, height } = cfg;
+  const frameId = makeUid(`page-${pageNumber}`);
+  const paddedNum = String(pageNumber).padStart(2, '0');
+  const frameName = `Página ${pageNumber}`;
+  const pageTitle = title?.trim() || `Lámina ${paddedNum} — Título técnico`;
+  const now = Date.now();
+
+  const { elements: chromeRaw, sheetFile } = buildTemplateChromeElements({
+    frameId,
+    pageNumber,
+    width,
+    height,
+    offsetY,
+    pageTitle,
+    style: resolvedStyle,
+  });
+
+  const rawElements: Record<string, unknown>[] = [
+    ...chromeRaw,
     {
       id: frameId,
       type: 'frame',
@@ -628,6 +1056,7 @@ export function createTiqalPage({
         tiqalPage: true,
         pageFormat: format,
         pageNumber,
+        sheetStyle: resolvedStyle,
       },
     },
   ];
@@ -640,14 +1069,163 @@ export function createTiqalPage({
   return {
     frameId,
     elements: normalized,
-    files: getTemplateBinaryFiles(format, customDimensions),
+    files: {
+      ...getBrandBinaryFiles(),
+      [sheetFile.id]: sheetFile,
+    },
+  };
+}
+
+/**
+ * Reads the active SheetTemplateStyle of a specific page Frame from its elements.
+ */
+export function extractPageSheetStyle(
+  elements: readonly ExcalidrawElement[],
+  frameId: string | null,
+  fallbackStyle?: SheetTemplateStyle,
+): SheetTemplateStyle {
+  if (frameId) {
+    const gridEl = elements.find(
+      (el) =>
+        !el.isDeleted &&
+        el.frameId === frameId &&
+        el.customData?.tiqalRole === 'grid-paper',
+    );
+    if (gridEl?.customData?.sheetStyle) {
+      return normalizeSheetStyle(gridEl.customData.sheetStyle);
+    }
+    const frameEl = elements.find(
+      (el) => !el.isDeleted && el.id === frameId && el.type === 'frame',
+    );
+    if (frameEl?.customData?.sheetStyle) {
+      return normalizeSheetStyle(frameEl.customData.sheetStyle);
+    }
+    // Older pre-v3 pages without sheetStyle metadata were Classic TiQAL + Grid
+    if (gridEl) {
+      return { ...LEGACY_CLASSIC_STYLE };
+    }
+  }
+  return normalizeSheetStyle(fallbackStyle ?? DEFAULT_SHEET_STYLE);
+}
+
+/**
+ * Restyles either a single target page OR all pages in a notebook to a new
+ * SheetTemplateStyle (Cornell / Minimalista / Clásica + Dots / Grid / Lined / Blank)
+ * while preserving 100% of the user's drawings, sticky notes, titles, and nested frames!
+ */
+export function applySheetStyleToPages(params: {
+  existingElements: readonly ExcalidrawElement[];
+  style: SheetTemplateStyle;
+  scope: 'page' | 'all';
+  targetFrameId?: string | null;
+}): {
+  elements: readonly ExcalidrawElement[];
+  files: BinaryFiles;
+} {
+  const { existingElements, scope, targetFrameId } = params;
+  const resolvedStyle = normalizeSheetStyle(params.style);
+  const pages = extractPageFrames(existingElements);
+
+  const targetIds = new Set<string>(
+    scope === 'all'
+      ? pages.map((p) => p.id)
+      : targetFrameId
+        ? [targetFrameId]
+        : pages[0]
+          ? [pages[0].id]
+          : [],
+  );
+
+  if (targetIds.size === 0) {
+    return {
+      elements: existingElements,
+      files: getBrandBinaryFiles(),
+    };
+  }
+
+  // Capture each targeted page's current editable title before rebuilding its template chrome
+  const titleByFrameId = new Map<string, string>();
+  const pageNumberByFrameId = new Map<string, number>();
+  pages.forEach((p) => {
+    pageNumberByFrameId.set(p.id, p.pageNumber);
+    const titleEl = existingElements.find(
+      (el) =>
+        !el.isDeleted &&
+        el.type === 'text' &&
+        el.frameId === p.id &&
+        el.customData?.tiqalRole === 'page-title',
+    );
+    const padded = String(p.pageNumber).padStart(2, '0');
+    const existingText =
+      titleEl && titleEl.type === 'text'
+        ? titleEl.text.trim()
+        : `Lámina ${padded} — Título técnico`;
+    titleByFrameId.set(p.id, existingText);
+  });
+
+  // Remove old template chrome elements ONLY for targeted pages (keep all user drawings & deleted tombstones!)
+  const preserved: ExcalidrawElement[] = [];
+  for (const el of existingElements) {
+    if (
+      !el.isDeleted &&
+      el.frameId &&
+      targetIds.has(el.frameId) &&
+      el.customData?.tiqalTemplate === true
+    ) {
+      continue;
+    }
+
+    if (!el.isDeleted && el.type === 'frame' && targetIds.has(el.id)) {
+      preserved.push({
+        ...el,
+        version: el.version + 1,
+        customData: {
+          ...(el.customData ?? {}),
+          tiqalPage: true,
+          sheetStyle: resolvedStyle,
+        },
+      });
+      continue;
+    }
+
+    preserved.push(el);
+  }
+
+  const newChromeRaw: Record<string, unknown>[] = [];
+  const generatedFiles: BinaryFiles = { ...getBrandBinaryFiles() };
+
+  for (const page of pages) {
+    if (!targetIds.has(page.id)) continue;
+    const { elements: chromeItems, sheetFile } = buildTemplateChromeElements({
+      frameId: page.id,
+      pageNumber: pageNumberByFrameId.get(page.id) ?? page.pageNumber,
+      width: Math.round(page.width),
+      height: Math.round(page.height),
+      offsetY: page.y,
+      pageTitle:
+        titleByFrameId.get(page.id) ??
+        `Lámina ${String(page.pageNumber).padStart(2, '0')} — Título técnico`,
+      style: resolvedStyle,
+    });
+    newChromeRaw.push(...chromeItems);
+    generatedFiles[sheetFile.id] = sheetFile;
+  }
+
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const restoredChrome = restoreElements(newChromeRaw as any, null, {
+    repairBindings: false,
+  });
+
+  const reordered = ensureTiqalFrameZOrder([...restoredChrome, ...preserved]);
+  return {
+    elements: reordered,
+    files: generatedFiles,
   };
 }
 
 /**
  * Guarantees that every Frame appears AFTER its template background & user children
- * in the scene array (fixing legacy scenes where the Frame was placed before the paper).
- * Also updates legacy logo geometry to match the official TiQAL PNG aspect ratio.
+ * in the scene array. Fast-paths without touching elements if order is already valid.
  */
 export function ensureTiqalFrameZOrder(
   elements: readonly ExcalidrawElement[],
@@ -657,8 +1235,6 @@ export function ensureTiqalFrameZOrder(
   );
   if (frames.length === 0) return elements;
 
-  // Fast-path: if every frame already sits AFTER all its children and has no legacy logo mismatch,
-  // return the exact array untouched so element indices & versions never churn unnecessarily.
   const indexById = new Map<string, number>();
   elements.forEach((el, idx) => indexById.set(el.id, idx));
 
@@ -688,36 +1264,18 @@ export function ensureTiqalFrameZOrder(
     const gridBg = children.filter(
       (el) => el.customData?.tiqalRole === 'grid-paper',
     );
-    const otherTemplate = children
-      .filter(
-        (el) =>
-          el.customData?.tiqalTemplate === true &&
-          el.customData?.tiqalRole !== 'grid-paper',
-      )
-      .map((el) => {
-        // Keep official TiQAL logo crisp and properly proportioned even in legacy notebooks
-        if (el.customData?.tiqalRole === 'brand-logo' && el.type === 'image') {
-          const logoHeight = 28;
-          const logoWidth = Math.round(logoHeight * LOGO_ASPECT_RATIO);
-          return {
-            ...el,
-            x: frame.x + frame.width - logoWidth - 24,
-            y: frame.y + 26,
-            width: logoWidth,
-            height: logoHeight,
-          };
-        }
-        return el;
-      });
+    const otherTemplate = children.filter(
+      (el) =>
+        el.customData?.tiqalTemplate === true &&
+        el.customData?.tiqalRole !== 'grid-paper',
+    );
     const userDrawings = children.filter(
       (el) => !el.customData?.tiqalTemplate,
     );
 
-    // Order: paper -> template chrome -> user drawings -> frame
     ordered.push(...gridBg, ...otherTemplate, ...userDrawings, frame);
   }
 
-  // Keep any non-frame elements (drawn outside frames) at the end
   const outsideElements = elements.filter(
     (el) =>
       !el.isDeleted &&
@@ -726,11 +1284,9 @@ export function ensureTiqalFrameZOrder(
   );
   ordered.push(...outsideElements);
 
-  // Preserve deleted tombstones so element-level cloud reconciliation respects deletions
   const deletedElements = elements.filter((el) => el.isDeleted);
   ordered.push(...deletedElements);
 
-  // Re-assign clean fractional indices matching exact array order
   const strippedIndices = ordered.map((el) => ({ ...el, index: null }));
 
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -741,8 +1297,6 @@ export function ensureTiqalFrameZOrder(
 
 /**
  * Extracts all non-deleted TiQAL Page Frame elements sorted top-to-bottom as ordered pages.
- * User-created nested Frames (e.g. diagram callout frames drawn inside a page) are ignored
- * so they never appear as phantom duplicate pages in the sidebar or PDF export.
  */
 export function extractPageFrames(
   elements: readonly ExcalidrawElement[],
@@ -752,7 +1306,6 @@ export function extractPageFrames(
     (el): el is ExcalidrawFrameElement => el.type === 'frame',
   );
 
-  // Prefer explicit TiQAL master pages; fall back to all frames only for foreign imported scenes
   const tiqalFrames = allFrames.filter(
     (f) => f.customData?.tiqalPage === true,
   );
@@ -790,10 +1343,8 @@ function overlapsRect(
 }
 
 /**
- * Prepares a read-only element list for rendering a single TiQAL page thumbnail or PDF page.
- * Includes direct children of `pageFrame` PLUS any user-drawn nested Frames and their
- * children that overlap `pageFrame`, remapping their temporary export `frameId` to
- * `pageFrame.id` so Excalidraw's `exportToCanvas({ exportingFrame })` paints everything!
+ * Prepares a read-only element list for rendering a single TiQAL page thumbnail or PDF page,
+ * including any user-drawn nested Frames and overlapping drawings.
  */
 export function getElementsForPageExport(
   nonDeletedElements: readonly ExcalidrawElement[],
@@ -810,7 +1361,6 @@ export function getElementsForPageExport(
       .map((el) => el.id),
   );
 
-  // Identify user-created nested frames (non-TiQAL pages) visually sitting on this page
   const nestedFrameIds = new Set<string>();
   for (const el of nonDeletedElements) {
     if (
@@ -832,25 +1382,21 @@ export function getElementsForPageExport(
     if (otherTiqalPageIds.has(el.id)) continue;
     if (el.frameId && otherTiqalPageIds.has(el.frameId)) continue;
 
-    // Direct child of this page
     if (el.frameId === pageFrame.id) {
       result.push(el);
       continue;
     }
 
-    // User-created nested frame overlapping this page
     if (nestedFrameIds.has(el.id)) {
       result.push(el);
       continue;
     }
 
-    // Element inside a nested user frame on this page -> temporarily associate with pageFrame for export
     if (el.frameId && nestedFrameIds.has(el.frameId)) {
       result.push({ ...el, frameId: pageFrame.id });
       continue;
     }
 
-    // Unframed element overlapping this page
     if (!el.frameId && overlapsRect(el, pageFrame)) {
       result.push({ ...el, frameId: pageFrame.id });
     }
@@ -860,12 +1406,14 @@ export function getElementsForPageExport(
 }
 
 /**
- * Appends a new TiQAL Master Template page directly underneath the lowest existing Frame.
+ * Appends a new TiQAL Master Template page directly underneath the lowest existing Frame,
+ * inheriting the active page's style (or the notebook's default style).
  */
 export function appendNextTiqalPage(
   existingElements: readonly ExcalidrawElement[],
   format: PageFormat,
   customDimensions?: PageDimensions,
+  style?: SheetTemplateStyle,
   title?: string,
 ): {
   newFrameId: string;
@@ -876,6 +1424,12 @@ export function appendNextTiqalPage(
   const cfg = resolvePageConfig(format, customDimensions);
   const nextPageNumber = pages.length + 1;
 
+  const inheritedStyle =
+    style ??
+    (pages.length > 0
+      ? extractPageSheetStyle(existingElements, pages[pages.length - 1].id)
+      : DEFAULT_SHEET_STYLE);
+
   const nextOffsetY =
     pages.length === 0
       ? 0
@@ -885,6 +1439,7 @@ export function appendNextTiqalPage(
     pageNumber: nextPageNumber,
     format,
     customDimensions,
+    style: inheritedStyle,
     offsetY: nextOffsetY,
     title,
   });
@@ -903,7 +1458,7 @@ export function appendNextTiqalPage(
 
 /**
  * Resizes all pages in the current notebook to a new Word-like sheet size
- * (A4 Vertical, A4 Horizontal, Carta, A3, 16:9, or Custom) while preserving all user drawings!
+ * while preserving each page's own template style & all user drawings!
  */
 export function resizeNotebookPages(
   existingElements: readonly ExcalidrawElement[],
@@ -914,7 +1469,6 @@ export function resizeNotebookPages(
   files: BinaryFiles;
 } {
   const cfg = resolvePageConfig(nextFormat, customDimensions);
-  const gridFile = getOrCreateGridBinaryFile(cfg);
   const pages = extractPageFrames(existingElements);
   if (pages.length === 0) {
     const initial = createTiqalPage({
@@ -926,26 +1480,43 @@ export function resizeNotebookPages(
     return { elements: initial.elements, files: initial.files };
   }
 
-  // Compute new Y offset per page and delta from old position
   const pageTransforms = new Map<
     string,
-    { newY: number; deltaX: number; deltaY: number; pageNumber: number }
+    {
+      newY: number;
+      deltaX: number;
+      deltaY: number;
+      pageNumber: number;
+      style: SheetTemplateStyle;
+      sheetFile: BinaryFileData;
+    }
   >();
+
+  const filesBundle: BinaryFiles = { ...getBrandBinaryFiles() };
 
   pages.forEach((page, index) => {
     const newY = index * (cfg.height + cfg.gapY);
+    const pageStyle = extractPageSheetStyle(existingElements, page.id);
+    const sheetFile = getOrCreateSheetBinaryFile(
+      cfg.width,
+      cfg.height,
+      pageStyle,
+    );
+    filesBundle[sheetFile.id] = sheetFile;
+
     pageTransforms.set(page.id, {
       newY,
       deltaX: 0 - page.x,
       deltaY: newY - page.y,
       pageNumber: index + 1,
+      style: pageStyle,
+      sheetFile,
     });
   });
 
   const updated = existingElements.map((el) => {
     if (el.isDeleted) return el;
 
-    // Update Frame itself
     if (el.type === 'frame' && pageTransforms.has(el.id)) {
       const tr = pageTransforms.get(el.id)!;
       return {
@@ -960,25 +1531,34 @@ export function resizeNotebookPages(
           tiqalPage: true,
           pageFormat: nextFormat,
           pageNumber: tr.pageNumber,
+          sheetStyle: tr.style,
         },
       };
     }
 
-    // Update children belonging to a resized page
     if (el.frameId && pageTransforms.has(el.frameId)) {
       const tr = pageTransforms.get(el.frameId)!;
-      const layout = computeTemplateLayout(cfg, tr.newY);
+      const layout = computeTemplateLayout(
+        cfg.width,
+        cfg.height,
+        tr.newY,
+        tr.style,
+      );
       const role = el.customData?.tiqalRole;
 
       if (role === 'grid-paper' && el.type === 'image') {
         return {
           ...el,
-          fileId: gridFile.id,
+          fileId: tr.sheetFile.id,
           x: 0,
           y: tr.newY,
           width: cfg.width,
           height: cfg.height,
           version: el.version + 1,
+          customData: {
+            ...(el.customData ?? {}),
+            sheetStyle: tr.style,
+          },
         };
       }
 
@@ -1004,29 +1584,12 @@ export function resizeNotebookPages(
         };
       }
 
-      if (role === 'footer-author') {
-        return {
-          ...el,
-          x: 41,
-          y: layout.pageNumY,
-          version: el.version + 1,
-        };
-      }
-
-      if (role === 'footer-accent') {
-        return {
-          ...el,
-          x: 24,
-          y: layout.pageNumY + 3,
-          version: el.version + 1,
-        };
-      }
-
       if (role === 'footer-page-number') {
         return {
           ...el,
-          x: cfg.width - 96,
+          x: layout.pageNumX,
           y: layout.pageNumY,
+          width: layout.pageNumWidth,
           version: el.version + 1,
         };
       }
@@ -1034,8 +1597,8 @@ export function resizeNotebookPages(
       if (role === 'page-title') {
         return {
           ...el,
-          x: 24,
-          y: tr.newY + 39,
+          x: layout.titleX,
+          y: layout.titleY,
           width: Math.min(el.width, layout.titleMaxWidth),
           version: el.version + 1,
         };
@@ -1044,8 +1607,8 @@ export function resizeNotebookPages(
       if (role === 'sheet-pill') {
         return {
           ...el,
-          x: 24,
-          y: tr.newY + 16,
+          x: layout.pillX,
+          y: layout.pillY,
           version: el.version + 1,
         };
       }
@@ -1053,8 +1616,8 @@ export function resizeNotebookPages(
       if (role === 'sheet-label') {
         return {
           ...el,
-          x: 32,
-          y: tr.newY + 19,
+          x: layout.labelX,
+          y: layout.labelY,
           version: el.version + 1,
         };
       }
@@ -1073,7 +1636,7 @@ export function resizeNotebookPages(
 
   return {
     elements: ensureTiqalFrameZOrder(updated),
-    files: getTemplateBinaryFiles(nextFormat, customDimensions),
+    files: filesBundle,
   };
 }
 
@@ -1145,6 +1708,7 @@ export function createInitialNotebookScene(
   notebookTitle: string,
   format: PageFormat,
   customDimensions?: PageDimensions,
+  style?: SheetTemplateStyle,
 ): {
   elements: readonly ExcalidrawElement[];
   appState: PersistedAppState;
@@ -1154,6 +1718,7 @@ export function createInitialNotebookScene(
     pageNumber: 1,
     format,
     customDimensions,
+    style: style ?? DEFAULT_SHEET_STYLE,
     offsetY: 0,
     title: `${notebookTitle} — Lámina 01`,
   });
@@ -1232,8 +1797,14 @@ export function insertStickyNoteInScene(params: {
   stickyRectId: string;
   elements: readonly ExcalidrawElement[];
 } {
-  const { existingElements, frameId, x, y, preset, initialText = 'Escribe tu nota...' } =
-    params;
+  const {
+    existingElements,
+    frameId,
+    x,
+    y,
+    preset,
+    initialText = 'Escribe tu nota...',
+  } = params;
 
   const rectId = makeUid('sticky');
   const textId = makeUid('sticky-txt');

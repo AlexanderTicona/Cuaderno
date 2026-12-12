@@ -12,10 +12,18 @@ import {
   X,
 } from 'lucide-react';
 import {
+  DEFAULT_SHEET_STYLE,
+  PAPER_PATTERNS,
+  SHEET_TEMPLATES,
+} from '../templates/tiqalTemplate';
+import {
   NOTEBOOK_CATEGORIES,
   type NotebookCategory,
   type NotebookMeta,
   type PageFormat,
+  type PaperPattern,
+  type SheetTemplateId,
+  type SheetTemplateStyle,
 } from '../types/notebook';
 
 interface NotebookModalProps {
@@ -28,6 +36,7 @@ interface NotebookModalProps {
     title: string;
     category: NotebookCategory;
     pageFormat: PageFormat;
+    defaultTemplateStyle?: SheetTemplateStyle;
   }) => Promise<void>;
   onRename: (
     id: string,
@@ -71,6 +80,8 @@ export const NotebookModal: React.FC<NotebookModalProps> = ({
   const [newTitle, setNewTitle] = useState('');
   const [newCategory, setNewCategory] = useState<NotebookCategory>('Civil 3D');
   const [newFormat, setNewFormat] = useState<PageFormat>('A4');
+  const [newTemplate, setNewTemplate] = useState<SheetTemplateId>('cornell');
+  const [newPaper, setNewPaper] = useState<PaperPattern>('dots');
   const [isCreating, setIsCreating] = useState(false);
 
   // Rename state
@@ -101,6 +112,11 @@ export const NotebookModal: React.FC<NotebookModalProps> = ({
         title: newTitle.trim(),
         category: newCategory,
         pageFormat: newFormat,
+        defaultTemplateStyle: {
+          ...DEFAULT_SHEET_STYLE,
+          template: newTemplate,
+          paper: newPaper,
+        },
       });
       setNewTitle('');
       setShowCreateForm(false);
@@ -284,6 +300,53 @@ export const NotebookModal: React.FC<NotebookModalProps> = ({
                     </div>
                   </button>
                 ))}
+              </div>
+            </div>
+
+            {/* Initial Template & Paper Picker */}
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div>
+                <label className="mb-1 block text-xs font-semibold text-slate-700">
+                  Plantilla inicial
+                </label>
+                <div className="grid grid-cols-3 gap-1.5">
+                  {SHEET_TEMPLATES.map((tpl) => (
+                    <button
+                      key={tpl.id}
+                      type="button"
+                      onClick={() => setNewTemplate(tpl.id)}
+                      className={`rounded-lg border py-1.5 text-[11px] font-bold transition ${
+                        newTemplate === tpl.id
+                          ? 'border-[#078FF5] bg-[#EBF6FF] text-[#078FF5]'
+                          : 'border-slate-200 bg-white text-slate-600 hover:border-slate-300'
+                      }`}
+                    >
+                      {tpl.shortLabel}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              <div>
+                <label className="mb-1 block text-xs font-semibold text-slate-700">
+                  Tipo de papel
+                </label>
+                <div className="grid grid-cols-4 gap-1">
+                  {PAPER_PATTERNS.map((pat) => (
+                    <button
+                      key={pat.id}
+                      type="button"
+                      onClick={() => setNewPaper(pat.id)}
+                      className={`rounded-lg border py-1.5 text-[10px] font-bold transition ${
+                        newPaper === pat.id
+                          ? 'border-[#078FF5] bg-[#078FF5] text-white'
+                          : 'border-slate-200 bg-white text-slate-600 hover:border-slate-300'
+                      }`}
+                    >
+                      {pat.label}
+                    </button>
+                  ))}
+                </div>
               </div>
             </div>
 

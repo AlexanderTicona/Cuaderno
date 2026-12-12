@@ -5,7 +5,7 @@ import {
   createInitialNotebookScene,
   ensureTiqalFrameZOrder,
   extractPageFrames,
-  getTemplateBinaryFiles,
+  getTemplateBinaryFilesForElements,
 } from '../templates/tiqalTemplate';
 import type {
   NotebookBackupPayload,
@@ -15,6 +15,7 @@ import type {
   NotebookScene,
   PageDimensions,
   PageFormat,
+  SheetTemplateStyle,
 } from '../types/notebook';
 
 // Dedicated IndexedDB databases so high-res images/screenshots have virtually
@@ -158,16 +159,13 @@ export async function loadNotebook(id: string): Promise<NotebookFull | null> {
   if (!meta) return null;
 
   const scene = await get<NotebookScene>(sceneKey(id), notebooksStore);
-  const templateFiles = getTemplateBinaryFiles(
-    meta.pageFormat,
-    meta.customDimensions,
-  );
 
   if (!scene) {
     const initial = createInitialNotebookScene(
       meta.title,
       meta.pageFormat,
       meta.customDimensions,
+      meta.defaultTemplateStyle,
     );
     return {
       meta,
@@ -177,11 +175,20 @@ export async function loadNotebook(id: string): Promise<NotebookFull | null> {
     };
   }
 
+  // Guarantee Frame z-order so drawings ALWAYS render on top of the engineering paper
+  const fixedElements = ensureTiqalFrameZOrder(scene.elements);
+  const templateFiles = getTemplateBinaryFilesForElements(
+    fixedElements,
+    meta.pageFormat,
+    meta.customDimensions,
+    meta.defaultTemplateStyle,
+  );
+
   const storedFiles = await loadBinaryFiles(scene.fileIds ?? []);
 
   // Ensure elements always reference their fileIds and template assets stay up-to-date
   const referencedFileIds = new Set<string>();
-  for (const el of scene.elements) {
+  for (const el of fixedElements) {
     if (el.type === 'image' && el.fileId) {
       referencedFileIds.add(el.fileId);
     }
@@ -193,9 +200,6 @@ export async function loadNotebook(id: string): Promise<NotebookFull | null> {
   const extraFiles =
     missingFileIds.length > 0 ? await loadBinaryFiles(missingFileIds) : {};
 
-  // Guarantee Frame z-order so drawings ALWAYS render on top of the engineering paper
-  const fixedElements = ensureTiqalFrameZOrder(scene.elements);
-
   return {
     meta,
     elements: fixedElements,
@@ -203,7 +207,7 @@ export async function loadNotebook(id: string): Promise<NotebookFull | null> {
     files: {
       ...storedFiles,
       ...extraFiles,
-      // Always prefer latest official TiQAL brand & grid template assets
+      // Always prefer latest official TiQAL brand & dynamic vector template assets
       ...templateFiles,
     },
   };
@@ -255,6 +259,7 @@ export async function createNotebook(params: {
   category: NotebookCategory;
   pageFormat: PageFormat;
   customDimensions?: PageDimensions;
+  defaultTemplateStyle?: SheetTemplateStyle;
   fixedId?: string;
 }): Promise<NotebookFull> {
   const now = Date.now();
@@ -264,6 +269,7 @@ export async function createNotebook(params: {
     title,
     params.pageFormat,
     params.customDimensions,
+    params.defaultTemplateStyle,
   );
 
   const notebook: NotebookFull = {
@@ -273,6 +279,7 @@ export async function createNotebook(params: {
       category: params.category,
       pageFormat: params.pageFormat,
       customDimensions: params.customDimensions,
+      defaultTemplateStyle: params.defaultTemplateStyle,
       pageCount: 1,
       createdAt: now,
       updatedAt: now,
@@ -545,7 +552,12 @@ export async function importNotebookFromJson(
       appState: src.appState ?? {},
       files: {
         ...(src.files ?? {}),
-        ...getTemplateBinaryFiles(format, customDimensions),
+        ...getTemplateBinaryFilesForElements(
+          elements,
+          format,
+          customDimensions,
+          src.meta?.defaultTemplateStyle,
+        ),
       },
     };
 
@@ -572,7 +584,7 @@ export async function importNotebookFromJson(
       elements,
       appState: parsed.appState ?? {},
       files: {
-        ...getTemplateBinaryFiles('A4'),
+        ...getTemplateBinaryFilesForElements(elements, 'A4'),
         ...(parsed.files ?? {}),
       },
     };
