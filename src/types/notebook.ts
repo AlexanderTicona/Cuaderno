@@ -18,8 +18,22 @@ export interface SheetTemplateStyle {
   spacing: GridSpacing;
   showHeader: boolean;
   showFooter: boolean;
+  showCornellColumn?: boolean;
   cornellTitle: string;
   cornellWidthPct: number; // e.g. 20, 24, 28
+}
+
+export interface OutlineItem {
+  id: string;
+  title: string;
+  level: 0 | 1 | 2; // 0 => "1", 1 => "2.1", 2 => "A"
+  frameId: string | null;
+  viewport?: {
+    scrollX: number;
+    scrollY: number;
+    zoom: number;
+  };
+  collapsed?: boolean;
 }
 
 export interface PageDimensions {
@@ -66,6 +80,7 @@ export interface PersistedAppState {
   currentItemRoughness?: number;
   currentItemFontFamily?: AppState['currentItemFontFamily'];
   gridModeEnabled?: boolean;
+  tiqalOutline?: OutlineItem[];
 }
 
 export interface NotebookScene {

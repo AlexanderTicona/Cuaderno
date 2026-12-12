@@ -170,6 +170,7 @@ export const DEFAULT_SHEET_STYLE: SheetTemplateStyle = {
   spacing: 20,
   showHeader: true,
   showFooter: true,
+  showCornellColumn: true,
   cornellTitle: 'CONCEPTOS / COMANDOS',
   cornellWidthPct: 24,
 };
@@ -180,6 +181,7 @@ export const LEGACY_CLASSIC_STYLE: SheetTemplateStyle = {
   spacing: 20,
   showHeader: true,
   showFooter: true,
+  showCornellColumn: true,
   cornellTitle: 'CONCEPTOS / COMANDOS',
   cornellWidthPct: 24,
 };
@@ -228,6 +230,7 @@ export function normalizeSheetStyle(
         : 20,
     showHeader: style?.showHeader ?? true,
     showFooter: style?.showFooter ?? true,
+    showCornellColumn: style?.showCornellColumn ?? true,
     cornellTitle: (style?.cornellTitle ?? 'CONCEPTOS / COMANDOS').slice(0, 36),
     cornellWidthPct:
       typeof style?.cornellWidthPct === 'number'
@@ -281,7 +284,7 @@ function getSheetFileId(
   const s = normalizeSheetStyle(style);
   const titleTag =
     s.template === 'cornell'
-      ? `-${s.cornellWidthPct}-${quickHash(s.cornellTitle)}`
+      ? `-c${s.showCornellColumn ? 1 : 0}-${s.cornellWidthPct}-${quickHash(s.cornellTitle)}`
       : '';
   return `tiqal-sheet-v3-${s.template}-${s.paper}-${s.spacing}-${width}x${height}-h${s.showHeader ? 1 : 0}-f${s.showFooter ? 1 : 0}${titleTag}` as FileId;
 }
@@ -370,10 +373,11 @@ function buildSheetSvg(
   if (s.template === 'cornell') {
     const padX = 22;
     const innerW = width - padX * 2;
+    const showCol = s.showCornellColumn !== false;
     const colW = Math.round((innerW * s.cornellWidthPct) / 100);
     const colGap = 14;
-    const rightX = padX + colW + colGap;
-    const rightW = Math.max(180, width - padX - rightX);
+    const rightX = showCol ? padX + colW + colGap : padX;
+    const rightW = showCol ? Math.max(180, width - padX - rightX) : innerW;
     const safeCornellTitle = escapeXml(
       s.cornellTitle.trim() || 'CONCEPTOS / COMANDOS',
     );
@@ -391,12 +395,14 @@ function buildSheetSvg(
         </g>`
       : '';
 
-    const cornellCol = `<g>
+    const cornellCol = showCol
+      ? `<g>
         <rect x="${padX}" y="${bodyTop + 6}" width="${colW}" height="${Math.max(80, bodyHeight - 16)}" rx="8" fill="#F8FAFC" stroke="#E2E8F0" stroke-width="1"/>
         <text x="${padX + 14}" y="${bodyTop + 28}" font-family="Plus Jakarta Sans, Inter, Segoe UI, Arial, sans-serif" font-weight="700" font-size="10" letter-spacing="0.7" fill="#334155">${safeCornellTitle}</text>
         <line x1="${padX + 14}" y1="${bodyTop + 36}" x2="${padX + Math.min(colW - 14, 54)}" y2="${bodyTop + 36}" stroke="#078FF5" stroke-width="2" stroke-linecap="round"/>
         <line x1="${padX + colW + Math.round(colGap / 2)}" y1="${bodyTop + 6}" x2="${padX + colW + Math.round(colGap / 2)}" y2="${bodyBottom - 10}" stroke="#CBD5E1" stroke-width="1" stroke-dasharray="3 4"/>
-      </g>`;
+      </g>`
+      : '';
 
     const footerLine = s.showFooter
       ? `<line x1="${padX}" y1="${bodyBottom}" x2="${width - padX}" y2="${bodyBottom}" stroke="#E2E8F0" stroke-width="1.1"/>`
@@ -1727,166 +1733,5 @@ export function createInitialNotebookScene(
     elements: page1.elements,
     appState: getDefaultAppState(),
     files: page1.files,
-  };
-}
-
-export interface StickyNoteColorPreset {
-  id: string;
-  label: string;
-  backgroundColor: string;
-  strokeColor: string;
-  textColor: string;
-  swatch: string;
-}
-
-export const STICKY_NOTE_PRESETS: StickyNoteColorPreset[] = [
-  {
-    id: 'yellow',
-    label: 'Amarillo',
-    backgroundColor: '#FEF08A',
-    strokeColor: '#EAB308',
-    textColor: '#1E293B',
-    swatch: '#FDE047',
-  },
-  {
-    id: 'tiqal-blue',
-    label: 'Azul TiQAL',
-    backgroundColor: '#DBEAFE',
-    strokeColor: '#078FF5',
-    textColor: '#0F172A',
-    swatch: '#078FF5',
-  },
-  {
-    id: 'tiqal-orange',
-    label: 'Naranja TiQAL',
-    backgroundColor: '#FFEDD5',
-    strokeColor: '#FF9800',
-    textColor: '#0F172A',
-    swatch: '#FF9800',
-  },
-  {
-    id: 'mint',
-    label: 'Verde Menta',
-    backgroundColor: '#DCFCE7',
-    strokeColor: '#22C55E',
-    textColor: '#0F172A',
-    swatch: '#4ADE80',
-  },
-  {
-    id: 'pink',
-    label: 'Rosa',
-    backgroundColor: '#FCE7F3',
-    strokeColor: '#EC4899',
-    textColor: '#0F172A',
-    swatch: '#F472B6',
-  },
-];
-
-/**
- * Inserts a native Excalidraw Sticky Note (rounded pastel card + bound editable text)
- * onto the target page Frame, guaranteed to render ABOVE the engineering paper.
- */
-export function insertStickyNoteInScene(params: {
-  existingElements: readonly ExcalidrawElement[];
-  frameId: string | null;
-  x: number;
-  y: number;
-  preset: StickyNoteColorPreset;
-  initialText?: string;
-}): {
-  stickyRectId: string;
-  elements: readonly ExcalidrawElement[];
-} {
-  const {
-    existingElements,
-    frameId,
-    x,
-    y,
-    preset,
-    initialText = 'Escribe tu nota...',
-  } = params;
-
-  const rectId = makeUid('sticky');
-  const textId = makeUid('sticky-txt');
-  const width = 216;
-  const height = 168;
-  const now = Date.now();
-
-  const rawSticky: Record<string, unknown>[] = [
-    {
-      id: rectId,
-      type: 'rectangle',
-      x: Math.round(x),
-      y: Math.round(y),
-      width,
-      height,
-      angle: 0,
-      strokeColor: preset.strokeColor,
-      backgroundColor: preset.backgroundColor,
-      fillStyle: 'solid',
-      strokeWidth: 1.5,
-      strokeStyle: 'solid',
-      roughness: 0,
-      opacity: 100,
-      locked: false,
-      frameId,
-      groupIds: [],
-      roundness: { type: 3, value: 12 },
-      boundElements: [{ id: textId, type: 'text' }],
-      updated: now,
-      customData: {
-        tiqalStickyNote: true,
-        presetId: preset.id,
-      },
-    },
-    {
-      id: textId,
-      type: 'text',
-      x: Math.round(x + 16),
-      y: Math.round(y + height / 2 - 11),
-      width: width - 32,
-      height: 22,
-      angle: 0,
-      text: initialText,
-      originalText: initialText,
-      fontSize: 16,
-      fontFamily: FONT_FAMILY.Helvetica,
-      textAlign: 'center',
-      verticalAlign: 'middle',
-      strokeColor: preset.textColor,
-      backgroundColor: 'transparent',
-      fillStyle: 'solid',
-      strokeWidth: 1,
-      strokeStyle: 'solid',
-      roughness: 0,
-      opacity: 100,
-      locked: false,
-      frameId,
-      groupIds: [],
-      roundness: null,
-      autoResize: true,
-      lineHeight: 1.25,
-      containerId: rectId,
-      boundElements: null,
-      updated: now,
-      customData: {
-        tiqalStickyText: true,
-      },
-    },
-  ];
-
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  const restoredSticky = restoreElements(rawSticky as any, null, {
-    repairBindings: false,
-  });
-
-  const combined = ensureTiqalFrameZOrder([
-    ...existingElements,
-    ...restoredSticky,
-  ]);
-
-  return {
-    stickyRectId: rectId,
-    elements: combined,
   };
 }

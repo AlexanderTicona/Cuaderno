@@ -6,7 +6,7 @@ import type {
   ExcalidrawImperativeAPI,
 } from '@excalidraw/excalidraw/types';
 import type { ExcalidrawElement } from '@excalidraw/excalidraw/element/types';
-import { Loader2 } from 'lucide-react';
+import { Crosshair, Loader2, Minimize2, Plus } from 'lucide-react';
 import { AuthGate } from './components/AuthGate';
 import { CanvasWorkspace } from './components/CanvasWorkspace';
 import { centerFrameReliably } from './utils/viewport';
@@ -23,15 +23,14 @@ import {
   applySheetStyleToPages,
   extractPageFrames,
   extractPageSheetStyle,
-  insertStickyNoteInScene,
   removePageFrame,
   renamePageFrame,
   resizeNotebookPages,
   resolvePageConfig,
   SHEET_TEMPLATES,
-  type StickyNoteColorPreset,
 } from './templates/tiqalTemplate';
 import type {
+  OutlineItem,
   PageDimensions,
   PageFormat,
   SheetTemplateStyle,
@@ -53,6 +52,7 @@ export const App: React.FC = () => {
     createNewNotebook,
     updateActivePageFormat,
     updateActiveTemplateStyle,
+    updateActiveOutline,
     renameExistingNotebook,
     duplicateExistingNotebook,
     deleteExistingNotebook,
@@ -65,7 +65,6 @@ export const App: React.FC = () => {
   } = useNotebooks();
 
   const excalidrawApiRef = useRef<ExcalidrawImperativeAPI | null>(null);
-  const stickyCascadeRef = useRef(0);
 
   // Live scene mirror for instant sidebar page listing and thumbnail rendering
   const [liveElements, setLiveElements] = useState<readonly ExcalidrawElement[]>([]);
@@ -73,8 +72,9 @@ export const App: React.FC = () => {
   const [sceneVersion, setSceneVersion] = useState(0);
 
   const [sidebarOpen, setSidebarOpen] = useState(() =>
-    typeof window !== 'undefined' ? window.innerWidth >= 900 : true,
+    typeof window !== 'undefined' ? window.innerWidth >= 1024 : true,
   );
+  const [presentationMode, setPresentationMode] = useState(false);
   const [activePageId, setActivePageId] = useState<string | null>(null);
   const [notebookModalOpen, setNotebookModalOpen] = useState(false);
   const [syncModalOpen, setSyncModalOpen] = useState(false);
@@ -194,6 +194,49 @@ export const App: React.FC = () => {
     centerFrameReliably(api, target.frameElement, true);
   }, [activePageId]);
 
+  const handleCaptureCurrentView = useCallback(() => {
+    const api = excalidrawApiRef.current;
+    if (!api) {
+      return { frameId: activePageId ?? pages[0]?.id ?? null };
+    }
+    const state = api.getAppState();
+    return {
+      frameId: activePageId ?? pages[0]?.id ?? null,
+      viewport: {
+        scrollX: state.scrollX,
+        scrollY: state.scrollY,
+        zoom: state.zoom.value,
+      },
+    };
+  }, [activePageId, pages]);
+
+  const handleSelectOutlineItem = useCallback(
+    (item: OutlineItem) => {
+      const api = excalidrawApiRef.current;
+      if (!api) return;
+
+      if (item.viewport) {
+        api.updateScene({
+          appState: {
+            scrollX: item.viewport.scrollX,
+            scrollY: item.viewport.scrollY,
+            zoom: {
+              value: item.viewport.zoom as AppState['zoom']['value'],
+            },
+          },
+        });
+        if (item.frameId) setActivePageId(item.frameId);
+      } else if (item.frameId) {
+        handleSelectPage(item.frameId);
+      }
+
+      if (window.innerWidth < 768) {
+        setSidebarOpen(false);
+      }
+    },
+    [handleSelectPage],
+  );
+
   const handleToggleSidebar = useCallback(() => {
     setSidebarOpen((prev) => !prev);
     // Gently re-center active page once canvas width updates
@@ -208,6 +251,23 @@ export const App: React.FC = () => {
       }
     }, 120);
   }, [activePageId]);
+
+  const handleTogglePresentation = useCallback(
+    (next: boolean) => {
+      setPresentationMode(next);
+      window.setTimeout(() => {
+        const api = excalidrawApiRef.current;
+        if (!api) return;
+        const currentPages = extractPageFrames(api.getSceneElements());
+        const target =
+          currentPages.find((p) => p.id === activePageId) ?? currentPages[0];
+        if (target) {
+          centerFrameReliably(api, target.frameElement, true);
+        }
+      }, 120);
+    },
+    [activePageId],
+  );
 
   const handleChangePageFormat = useCallback(
     async (nextFormat: PageFormat, customDimensions?: PageDimensions) => {
@@ -350,59 +410,6 @@ export const App: React.FC = () => {
     showToast(`Página ${pages.length + 1} creada con plantilla TiQAL`);
   }, [activeNotebook, activePageStyle, pages.length, scheduleSceneSave, showToast]);
 
-  const handleInsertStickyNote = useCallback(
-    (preset: StickyNoteColorPreset) => {
-      const api = excalidrawApiRef.current;
-      if (!api) return;
-
-      const currentElements = api.getSceneElements();
-      const appState = api.getAppState();
-      const currentPages = extractPageFrames(currentElements);
-      const targetPage =
-        currentPages.find((p) => p.id === activePageId) ?? currentPages[0];
-
-      // Compute neat staggered position centered inside the active page & viewport
-      const cascade = (stickyCascadeRef.current % 5) * 22;
-      stickyCascadeRef.current += 1;
-
-      let x = -appState.scrollX + appState.width / (2 * appState.zoom.value) - 108;
-      let y = -appState.scrollY + appState.height / (2 * appState.zoom.value) - 84;
-
-      if (targetPage) {
-        const minX = targetPage.x + 28;
-        const maxX = Math.max(minX, targetPage.x + targetPage.width - 244);
-        const minY = targetPage.y + 92;
-        const maxY = Math.max(minY, targetPage.y + targetPage.height - 230);
-        x = Math.min(maxX, Math.max(minX, x + cascade));
-        y = Math.min(maxY, Math.max(minY, y + cascade));
-      }
-
-      const { stickyRectId, elements: nextElements } = insertStickyNoteInScene({
-        existingElements: currentElements,
-        frameId: targetPage?.id ?? null,
-        x,
-        y,
-        preset,
-      });
-
-      api.setActiveTool({ type: 'selection' });
-      api.updateScene({
-        elements: nextElements,
-        appState: {
-          selectedElementIds: { [stickyRectId]: true },
-        },
-      });
-
-      const files = api.getFiles();
-      setLiveElements(nextElements);
-      setSceneVersion(getSceneVersion(nextElements));
-      scheduleSceneSave(nextElements, api.getAppState(), files);
-
-      showToast(`Nota ${preset.label} agregada — doble clic para editar`);
-    },
-    [activePageId, scheduleSceneSave, showToast],
-  );
-
   const handleRenamePage = useCallback(
     (frameId: string, newTitle: string) => {
       const api = excalidrawApiRef.current;
@@ -517,40 +524,49 @@ export const App: React.FC = () => {
 
   return (
     <div className="flex h-dvh w-screen flex-col overflow-hidden bg-white text-slate-900">
-      <TopBar
-        activeNotebook={activeNotebook.meta}
-        activePageNumber={activePageNumber}
-        totalPages={Math.max(pages.length, 1)}
-        activePageStyle={activePageStyle}
-        sidebarOpen={sidebarOpen}
-        isSaving={isSaving}
-        isExportingPdf={isExportingPdf}
-        pdfProgress={pdfProgress}
-        syncStatus={syncStatus}
-        onToggleSidebar={handleToggleSidebar}
-        onOpenNotebooks={() => setNotebookModalOpen(true)}
-        onChangePageFormat={(fmt, dims) => void handleChangePageFormat(fmt, dims)}
-        onApplySheetStyle={(style, scope) => void handleApplySheetStyle(style, scope)}
-        onCenterPage={handleCenterCurrentPage}
-        onAddPage={handleAddPage}
-        onExportPdf={() => void handleExportPdf()}
-        onExportJson={() => void exportCurrentJson()}
-        onImportJson={(file) => void handleImportJson(file)}
-        onOpenSync={() => setSyncModalOpen(true)}
-      />
+      {!presentationMode && (
+        <TopBar
+          activeNotebook={activeNotebook.meta}
+          activePageNumber={activePageNumber}
+          totalPages={Math.max(pages.length, 1)}
+          activePageStyle={activePageStyle}
+          sidebarOpen={sidebarOpen}
+          isSaving={isSaving}
+          isExportingPdf={isExportingPdf}
+          pdfProgress={pdfProgress}
+          syncStatus={syncStatus}
+          onToggleSidebar={handleToggleSidebar}
+          onOpenNotebooks={() => setNotebookModalOpen(true)}
+          onChangePageFormat={(fmt, dims) => void handleChangePageFormat(fmt, dims)}
+          onApplySheetStyle={(style, scope) =>
+            void handleApplySheetStyle(style, scope)
+          }
+          onCenterPage={handleCenterCurrentPage}
+          onEnterPresentation={() => handleTogglePresentation(true)}
+          onAddPage={handleAddPage}
+          onExportPdf={() => void handleExportPdf()}
+          onExportJson={() => void exportCurrentJson()}
+          onImportJson={(file) => void handleImportJson(file)}
+          onOpenSync={() => setSyncModalOpen(true)}
+        />
+      )}
 
       <main className="relative flex min-h-0 flex-1 overflow-hidden">
         <PageSidebar
-          isOpen={sidebarOpen}
+          isOpen={sidebarOpen && !presentationMode}
           pages={pages}
           activePageId={activePageId}
           pageFormat={activeNotebook.meta.pageFormat}
           customDimensions={activeNotebook.meta.customDimensions}
           thumbnails={thumbnails}
+          outline={activeNotebook.appState.tiqalOutline ?? []}
           onSelectPage={handleSelectPage}
           onAddPage={handleAddPage}
           onRenamePage={handleRenamePage}
           onDeletePage={handleDeletePage}
+          onUpdateOutline={(nextOutline) => void updateActiveOutline(nextOutline)}
+          onSelectOutlineItem={handleSelectOutlineItem}
+          onCaptureCurrentView={handleCaptureCurrentView}
         />
 
         <CanvasWorkspace
@@ -559,8 +575,42 @@ export const App: React.FC = () => {
           onApiReady={handleApiReady}
           onSceneChange={handleSceneChange}
           onVisiblePageChange={setActivePageId}
-          onInsertStickyNote={handleInsertStickyNote}
         />
+
+        {/* Minimal Floating Exit Pill in Presentation / Focus Mode */}
+        {presentationMode && (
+          <div className="fixed left-16 top-3 z-40 flex items-center gap-1 rounded-xl border border-slate-200/90 bg-white/95 px-2 py-1 shadow-md backdrop-blur select-none">
+            <button
+              type="button"
+              onClick={() => handleTogglePresentation(false)}
+              title="Salir del modo presentación"
+              className="inline-flex items-center gap-1.5 rounded-lg px-2 py-1 text-xs font-semibold text-slate-700 transition hover:bg-slate-100 hover:text-[#078FF5]"
+            >
+              <Minimize2 className="h-3.5 w-3.5" />
+              <span>Salir</span>
+            </button>
+            <div className="h-4 w-px bg-slate-200" />
+            <span className="px-1.5 text-xs font-medium text-slate-500 tabular-nums">
+              {activePageNumber} / {Math.max(pages.length, 1)}
+            </span>
+            <button
+              type="button"
+              onClick={handleCenterCurrentPage}
+              title="Centrar hoja"
+              className="rounded-lg p-1 text-slate-500 hover:bg-slate-100 hover:text-[#078FF5]"
+            >
+              <Crosshair className="h-3.5 w-3.5" />
+            </button>
+            <button
+              type="button"
+              onClick={handleAddPage}
+              title="Nueva página"
+              className="rounded-lg p-1 text-[#078FF5] hover:bg-[#EBF6FF]"
+            >
+              <Plus className="h-3.5 w-3.5" />
+            </button>
+          </div>
+        )}
       </main>
 
       {/* Modals */}

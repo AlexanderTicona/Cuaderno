@@ -48,6 +48,7 @@ import type {
   NotebookCategory,
   NotebookFull,
   NotebookMeta,
+  OutlineItem,
   PageDimensions,
   PageFormat,
   PersistedAppState,
@@ -55,7 +56,10 @@ import type {
   SyncStatus,
 } from '../types/notebook';
 
-function pickPersistedAppState(appState: AppState): PersistedAppState {
+function pickPersistedAppState(
+  appState: AppState,
+  existingOutline?: OutlineItem[],
+): PersistedAppState {
   return {
     viewBackgroundColor: appState.viewBackgroundColor,
     zoom: appState.zoom,
@@ -67,6 +71,7 @@ function pickPersistedAppState(appState: AppState): PersistedAppState {
     currentItemRoughness: appState.currentItemRoughness,
     currentItemFontFamily: appState.currentItemFontFamily,
     gridModeEnabled: appState.gridModeEnabled,
+    tiqalOutline: existingOutline,
   };
 }
 
@@ -128,6 +133,10 @@ function mergeLocalAndRemoteNotebooks(
     appState: {
       ...remoteNb.appState,
       ...localNb.appState,
+      tiqalOutline:
+        remoteNb.meta.updatedAt >= localNb.meta.updatedAt
+          ? (remoteNb.appState.tiqalOutline ?? localNb.appState.tiqalOutline)
+          : (localNb.appState.tiqalOutline ?? remoteNb.appState.tiqalOutline),
     },
     files: {
       ...remoteNb.files,
@@ -614,7 +623,7 @@ export function useNotebooks() {
           updatedAt: now,
         },
         elements,
-        appState: pickPersistedAppState(appState),
+        appState: pickPersistedAppState(appState, current.appState.tiqalOutline),
         files,
       };
 
@@ -725,7 +734,7 @@ export function useNotebooks() {
           updatedAt: now,
         },
         elements,
-        appState: pickPersistedAppState(appState),
+        appState: pickPersistedAppState(appState, current.appState.tiqalOutline),
         files,
       };
 
@@ -780,7 +789,7 @@ export function useNotebooks() {
           updatedAt: now,
         },
         elements,
-        appState: pickPersistedAppState(appState),
+        appState: pickPersistedAppState(appState, current.appState.tiqalOutline),
         files,
       };
 
@@ -792,6 +801,49 @@ export function useNotebooks() {
       setActiveNotebook((prev) =>
         prev && prev.meta.id === nextNotebook.meta.id
           ? { ...prev, meta: nextNotebook.meta, files }
+          : prev,
+      );
+
+      setIsSaving(true);
+      try {
+        await markNotebookDirty(nextNotebook.meta.id);
+        const savedMeta = await saveNotebook(nextNotebook);
+        setLastSavedAt(savedMeta.updatedAt);
+        setNotebooks((prev) =>
+          prev
+            .map((item) => (item.id === savedMeta.id ? savedMeta : item))
+            .sort((a, b) => b.updatedAt - a.updatedAt),
+        );
+        void pushToCloudIfConnected({ ...nextNotebook, meta: savedMeta });
+      } finally {
+        setIsSaving(false);
+      }
+    },
+    [pushToCloudIfConnected],
+  );
+
+  const updateActiveOutline = useCallback(
+    async (outline: OutlineItem[]) => {
+      const current = activeNotebookRef.current;
+      if (!current) return;
+
+      const now = Date.now();
+      const nextNotebook: NotebookFull = {
+        ...current,
+        meta: {
+          ...current.meta,
+          updatedAt: now,
+        },
+        appState: {
+          ...current.appState,
+          tiqalOutline: outline,
+        },
+      };
+
+      activeNotebookRef.current = nextNotebook;
+      setActiveNotebook((prev) =>
+        prev && prev.meta.id === nextNotebook.meta.id
+          ? { ...prev, meta: nextNotebook.meta, appState: nextNotebook.appState }
           : prev,
       );
 
@@ -990,6 +1042,7 @@ export function useNotebooks() {
     createNewNotebook,
     updateActivePageFormat,
     updateActiveTemplateStyle,
+    updateActiveOutline,
     renameExistingNotebook,
     duplicateExistingNotebook,
     deleteExistingNotebook,

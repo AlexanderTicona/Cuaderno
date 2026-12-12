@@ -11,10 +11,8 @@ import {
   extractPageFrames,
   getDefaultAppState,
   TIQAL_COLORS,
-  type StickyNoteColorPreset,
 } from '../templates/tiqalTemplate';
 import type { NotebookFull } from '../types/notebook';
-import { StickyNoteDock } from './StickyNoteDock';
 import { centerFrameReliably } from '../utils/viewport';
 
 const EXCALIDRAW_UI_OPTIONS = {
@@ -39,7 +37,6 @@ interface CanvasWorkspaceProps {
     files: BinaryFiles,
   ) => void;
   onVisiblePageChange: (frameId: string) => void;
-  onInsertStickyNote: (preset: StickyNoteColorPreset) => void;
 }
 
 export const CanvasWorkspace: React.FC<CanvasWorkspaceProps> = ({
@@ -48,7 +45,6 @@ export const CanvasWorkspace: React.FC<CanvasWorkspaceProps> = ({
   onApiReady,
   onSceneChange,
   onVisiblePageChange,
-  onInsertStickyNote,
 }) => {
   const apiRef = useRef<ExcalidrawImperativeAPI | null>(null);
   const containerRef = useRef<HTMLDivElement | null>(null);
@@ -148,6 +144,15 @@ export const CanvasWorkspace: React.FC<CanvasWorkspaceProps> = ({
       apiRef.current = api;
       onApiReady(api);
 
+      // Hide Excalidraw's external gray "Página 1" frame label & duplicate outline
+      // so each sheet looks like a pure crisp Goodnotes page
+      api.updateFrameRendering({
+        enabled: true,
+        clip: true,
+        name: false,
+        outline: false,
+      });
+
       // Register official TiQAL brand assets, millimeter grid & stored images immediately
       const filesList = Object.values(notebook.files);
       if (filesList.length > 0) {
@@ -217,6 +222,12 @@ export const CanvasWorkspace: React.FC<CanvasWorkspaceProps> = ({
         theme: THEME.LIGHT,
         viewBackgroundColor:
           notebook.appState.viewBackgroundColor || TIQAL_COLORS.canvasBg,
+        frameRendering: {
+          enabled: true,
+          clip: true,
+          name: false,
+          outline: false,
+        },
       },
       files: notebook.files,
     };
@@ -237,11 +248,6 @@ export const CanvasWorkspace: React.FC<CanvasWorkspaceProps> = ({
         initialData={stableInitialData}
         onChange={handleExcalidrawChange}
         UIOptions={EXCALIDRAW_UI_OPTIONS}
-      />
-
-      <StickyNoteDock
-        containerRef={containerRef}
-        onInsertSticky={onInsertStickyNote}
       />
     </div>
   );

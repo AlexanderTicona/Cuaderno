@@ -8,15 +8,15 @@ import {
   Crosshair,
   Download,
   FileDown,
-  FolderOpen,
   HardDrive,
   LayoutTemplate,
   Loader2,
+  Maximize2,
+  MoreHorizontal,
   PanelLeftClose,
   PanelLeftOpen,
   Plus,
   RefreshCw,
-  Ruler,
   Upload,
 } from 'lucide-react';
 import logoTiqalUrl from '../assets/logo-tiqal.png?inline';
@@ -54,6 +54,7 @@ interface TopBarProps {
   ) => void;
   onApplySheetStyle: (style: SheetTemplateStyle, scope: 'page' | 'all') => void;
   onCenterPage: () => void;
+  onEnterPresentation: () => void;
   onAddPage: () => void;
   onExportPdf: () => void;
   onExportJson: () => void;
@@ -76,6 +77,7 @@ export const TopBar: React.FC<TopBarProps> = ({
   onChangePageFormat,
   onApplySheetStyle,
   onCenterPage,
+  onEnterPresentation,
   onAddPage,
   onExportPdf,
   onExportJson,
@@ -83,17 +85,19 @@ export const TopBar: React.FC<TopBarProps> = ({
   onOpenSync,
 }) => {
   const fileInputRef = useRef<HTMLInputElement | null>(null);
-  const sizeMenuRef = useRef<HTMLDivElement | null>(null);
-  const templateMenuRef = useRef<HTMLDivElement | null>(null);
+  const sheetMenuRef = useRef<HTMLDivElement | null>(null);
+  const moreMenuRef = useRef<HTMLDivElement | null>(null);
 
   const currentCfg = resolvePageConfig(
     activeNotebook.pageFormat,
     activeNotebook.customDimensions,
   );
 
-  const [sizeMenuOpen, setSizeMenuOpen] = useState(false);
-  const [templateMenuOpen, setTemplateMenuOpen] = useState(false);
-  const [draftStyle, setDraftStyle] = useState<SheetTemplateStyle>(activePageStyle);
+  const [sheetMenuOpen, setSheetMenuOpen] = useState(false);
+  const [sheetTab, setSheetTab] = useState<'template' | 'size'>('template');
+  const [moreMenuOpen, setMoreMenuOpen] = useState(false);
+  const [draftStyle, setDraftStyle] =
+    useState<SheetTemplateStyle>(activePageStyle);
   const [customWidth, setCustomWidth] = useState(String(currentCfg.width));
   const [customHeight, setCustomHeight] = useState(String(currentCfg.height));
 
@@ -103,33 +107,32 @@ export const TopBar: React.FC<TopBarProps> = ({
   }, [currentCfg.width, currentCfg.height]);
 
   useEffect(() => {
-    if (templateMenuOpen) {
+    if (sheetMenuOpen) {
       setDraftStyle(activePageStyle);
     }
-  }, [templateMenuOpen, activePageStyle]);
+  }, [sheetMenuOpen, activePageStyle]);
 
-  // Close popovers on outside click
   useEffect(() => {
-    if (!sizeMenuOpen && !templateMenuOpen) return;
+    if (!sheetMenuOpen && !moreMenuOpen) return;
     const handleClickOutside = (e: MouseEvent) => {
       if (
-        sizeMenuOpen &&
-        sizeMenuRef.current &&
-        !sizeMenuRef.current.contains(e.target as Node)
+        sheetMenuOpen &&
+        sheetMenuRef.current &&
+        !sheetMenuRef.current.contains(e.target as Node)
       ) {
-        setSizeMenuOpen(false);
+        setSheetMenuOpen(false);
       }
       if (
-        templateMenuOpen &&
-        templateMenuRef.current &&
-        !templateMenuRef.current.contains(e.target as Node)
+        moreMenuOpen &&
+        moreMenuRef.current &&
+        !moreMenuRef.current.contains(e.target as Node)
       ) {
-        setTemplateMenuOpen(false);
+        setMoreMenuOpen(false);
       }
     };
     document.addEventListener('mousedown', handleClickOutside);
     return () => document.removeEventListener('mousedown', handleClickOutside);
-  }, [sizeMenuOpen, templateMenuOpen]);
+  }, [sheetMenuOpen, moreMenuOpen]);
 
   const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -144,7 +147,7 @@ export const TopBar: React.FC<TopBarProps> = ({
     const w = Math.max(420, Math.min(2800, parseInt(customWidth, 10) || 794));
     const h = Math.max(420, Math.min(3600, parseInt(customHeight, 10) || 1123));
     onChangePageFormat('custom', { width: w, height: h });
-    setSizeMenuOpen(false);
+    setSheetMenuOpen(false);
   };
 
   const handleSwapOrientation = () => {
@@ -158,41 +161,24 @@ export const TopBar: React.FC<TopBarProps> = ({
         height: currentCfg.width,
       });
     }
-    setSizeMenuOpen(false);
+    setSheetMenuOpen(false);
   };
 
   const activeTemplateMeta =
     SHEET_TEMPLATES.find((t) => t.id === activePageStyle.template) ??
     SHEET_TEMPLATES[0];
 
-  const renderSyncBadge = () => {
-    if (syncStatus === 'local') {
-      return (
-        <button
-          type="button"
-          onClick={onOpenSync}
-          title="Almacenamiento local IndexedDB (clic para configurar Supabase)"
-          className="hidden sm:inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1.5 text-xs font-medium text-slate-600 transition hover:border-[#078FF5]/40 hover:bg-[#EBF6FF] hover:text-[#078FF5]"
-        >
-          {isSaving ? (
-            <Loader2 className="h-3.5 w-3.5 animate-spin text-[#078FF5]" />
-          ) : (
-            <HardDrive className="h-3.5 w-3.5 text-[#078FF5]" />
-          )}
-          <span>{isSaving ? 'Guardando...' : 'Local'}</span>
-        </button>
-      );
-    }
-
+  const renderSyncIndicator = () => {
     if (syncStatus === 'syncing' || isSaving) {
       return (
         <button
           type="button"
           onClick={onOpenSync}
-          className="inline-flex items-center gap-1.5 rounded-lg border border-[#078FF5]/30 bg-[#EBF6FF] px-2.5 py-1.5 text-xs font-medium text-[#078FF5]"
+          title="Sincronizando cambios..."
+          className="inline-flex h-8 items-center gap-1.5 rounded-lg px-2 text-xs font-medium text-[#078FF5] transition hover:bg-[#EBF6FF]"
         >
           <RefreshCw className="h-3.5 w-3.5 animate-spin" />
-          <span className="hidden sm:inline">Sincronizando</span>
+          <span className="hidden lg:inline">Guardando</span>
         </button>
       );
     }
@@ -202,11 +188,11 @@ export const TopBar: React.FC<TopBarProps> = ({
         <button
           type="button"
           onClick={onOpenSync}
-          title="Sincronizado con Supabase"
-          className="inline-flex items-center gap-1.5 rounded-lg border border-emerald-200 bg-emerald-50 px-2.5 py-1.5 text-xs font-medium text-emerald-700 transition hover:bg-emerald-100"
+          title="Sincronizado en la nube (Supabase)"
+          className="inline-flex h-8 items-center gap-1.5 rounded-lg px-2 text-xs font-medium text-emerald-700 transition hover:bg-emerald-50"
         >
-          <Cloud className="h-3.5 w-3.5" />
-          <span className="hidden sm:inline">En la nube</span>
+          <span className="h-2 w-2 rounded-full bg-emerald-500" />
+          <span className="hidden lg:inline">Nube</span>
         </button>
       );
     }
@@ -217,10 +203,10 @@ export const TopBar: React.FC<TopBarProps> = ({
           type="button"
           onClick={onOpenSync}
           title="Sin conexión o error de sincronización"
-          className="inline-flex items-center gap-1.5 rounded-lg border border-[#FF9800]/40 bg-[#FFF5E6] px-2.5 py-1.5 text-xs font-medium text-amber-800"
+          className="inline-flex h-8 items-center gap-1.5 rounded-lg px-2 text-xs font-medium text-amber-700 transition hover:bg-[#FFF5E6]"
         >
           <CloudOff className="h-3.5 w-3.5 text-[#FF9800]" />
-          <span className="hidden sm:inline">Offline</span>
+          <span className="hidden lg:inline">Offline</span>
         </button>
       );
     }
@@ -229,436 +215,457 @@ export const TopBar: React.FC<TopBarProps> = ({
       <button
         type="button"
         onClick={onOpenSync}
-        title="Conectar cuenta privada de Supabase"
-        className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-600 transition hover:border-[#078FF5]/40 hover:text-[#078FF5]"
+        title="Almacenamiento local y nube"
+        className="inline-flex h-8 items-center gap-1.5 rounded-lg px-2 text-xs font-medium text-slate-500 transition hover:bg-slate-100 hover:text-[#078FF5]"
       >
-        <Cloud className="h-3.5 w-3.5" />
-        <span className="hidden sm:inline">Conectar nube</span>
+        {syncStatus === 'local' ? (
+          <HardDrive className="h-3.5 w-3.5 text-[#078FF5]" />
+        ) : (
+          <Cloud className="h-3.5 w-3.5" />
+        )}
+        <span className="hidden lg:inline">
+          {syncStatus === 'local' ? 'Local' : 'Conectar'}
+        </span>
       </button>
     );
   };
 
   return (
-    <header className="z-30 flex h-[54px] shrink-0 items-center justify-between gap-2 border-b border-[#E2E8F0] bg-white px-3 select-none">
-      {/* Left: Sidebar Toggle + Official TiQAL Logo + Notebook Picker + Sheet Size + Template */}
+    <header className="z-30 flex h-[48px] shrink-0 items-center justify-between gap-2 border-b border-slate-200/80 bg-white/95 px-2.5 sm:px-3.5 backdrop-blur select-none">
+      {/* Left: Sidebar Toggle + Clean Official TiQAL Logo + Borderless Notebook Picker */}
       <div className="flex min-w-0 items-center gap-1.5 sm:gap-2">
         <button
           type="button"
           onClick={onToggleSidebar}
-          title={sidebarOpen ? 'Ocultar panel de páginas' : 'Mostrar panel de páginas'}
-          className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-slate-200 bg-white text-slate-600 transition hover:border-[#078FF5]/40 hover:bg-[#EBF6FF] hover:text-[#078FF5]"
+          title={sidebarOpen ? 'Ocultar páginas' : 'Mostrar páginas'}
+          className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-slate-500 transition hover:bg-slate-100 hover:text-slate-900"
         >
           {sidebarOpen ? (
-            <PanelLeftClose className="h-4 w-4" />
+            <PanelLeftClose className="h-[18px] w-[18px]" />
           ) : (
-            <PanelLeftOpen className="h-4 w-4" />
+            <PanelLeftOpen className="h-[18px] w-[18px]" />
           )}
         </button>
 
-        {/* Official TiQAL Logo */}
-        <div className="hidden md:flex items-center gap-2 pr-1">
-          <img
-            src={logoTiqalUrl}
-            alt="TiQAL"
-            draggable={false}
-            className="h-6 w-auto object-contain"
-          />
-          <span className="rounded bg-[#FFF5E6] px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wider text-[#FF9800]">
-            Cuaderno
-          </span>
-        </div>
+        <img
+          src={logoTiqalUrl}
+          alt="TiQAL"
+          draggable={false}
+          className="hidden sm:block h-5 w-auto object-contain"
+        />
 
-        <div className="hidden md:block h-5 w-px bg-slate-200" />
+        <span className="hidden sm:inline text-slate-300 font-light">/</span>
 
-        {/* Active Notebook Picker */}
         <button
           type="button"
           onClick={onOpenNotebooks}
-          className="group flex min-w-0 items-center gap-2 rounded-lg border border-slate-200 bg-[#F8FAFC] px-2.5 py-1.5 text-left transition hover:border-[#078FF5] hover:bg-white"
+          title="Cambiar o gestionar cuadernos"
+          className="group flex min-w-0 items-center gap-1 rounded-lg px-2 py-1 text-left transition hover:bg-slate-100"
         >
-          <FolderOpen className="h-4 w-4 shrink-0 text-[#078FF5]" />
-          <span className="truncate max-w-[110px] sm:max-w-[180px] text-xs sm:text-sm font-semibold text-slate-800 group-hover:text-[#078FF5]">
+          <span className="truncate max-w-[125px] sm:max-w-[210px] text-xs sm:text-[13px] font-semibold text-slate-800 group-hover:text-[#078FF5]">
             {activeNotebook.title}
           </span>
+          <ChevronDown className="h-3.5 w-3.5 shrink-0 text-slate-400 group-hover:text-[#078FF5]" />
         </button>
+      </div>
 
-        {/* Word-style Page Size Selector */}
-        <div ref={sizeMenuRef} className="relative">
+      {/* Center: Unified Sheet Pill (Template + Paper + Size) + Center Icon + Page Count */}
+      <div className="flex items-center gap-1">
+        <div ref={sheetMenuRef} className="relative">
           <button
             type="button"
             onClick={() => {
-              setSizeMenuOpen((v) => !v);
-              setTemplateMenuOpen(false);
+              setSheetMenuOpen((v) => !v);
+              setMoreMenuOpen(false);
             }}
-            title="Cambiar tamaño de hoja (estilo Word)"
-            className={`inline-flex h-9 items-center gap-1.5 rounded-lg border px-2.5 text-xs font-semibold transition ${
-              sizeMenuOpen
-                ? 'border-[#078FF5] bg-[#EBF6FF] text-[#078FF5]'
-                : 'border-slate-200 bg-white text-slate-700 hover:border-[#078FF5]/50 hover:bg-[#F8FAFC]'
-            }`}
-          >
-            <Ruler className="h-3.5 w-3.5 text-[#FF9800]" />
-            <span className="hidden sm:inline">{currentCfg.shortLabel}</span>
-            <ChevronDown className="h-3.5 w-3.5 text-slate-400" />
-          </button>
-
-          {sizeMenuOpen && (
-            <div className="absolute left-0 top-11 z-50 w-72 rounded-2xl border border-[#E2E8F0] bg-white p-3 shadow-xl">
-              <div className="mb-2 flex items-center justify-between px-1">
-                <span className="text-xs font-bold text-slate-900">
-                  Tamaño de Hoja
-                </span>
-                <button
-                  type="button"
-                  onClick={handleSwapOrientation}
-                  className="inline-flex items-center gap-1 rounded-md bg-[#EBF6FF] px-2 py-1 text-[11px] font-semibold text-[#078FF5] transition hover:bg-[#078FF5] hover:text-white"
-                >
-                  <ArrowLeftRight className="h-3 w-3" />
-                  <span>Rotar</span>
-                </button>
-              </div>
-
-              <div className="space-y-1">
-                {PRESET_PAGE_FORMATS.map((fmt) => {
-                  const cfg = PAGE_FORMATS[fmt];
-                  const selected = activeNotebook.pageFormat === fmt;
-                  return (
-                    <button
-                      key={fmt}
-                      type="button"
-                      onClick={() => {
-                        onChangePageFormat(fmt);
-                        setSizeMenuOpen(false);
-                      }}
-                      className={`flex w-full items-center justify-between rounded-xl px-2.5 py-2 text-left transition ${
-                        selected
-                          ? 'bg-[#EBF6FF] text-[#078FF5] ring-1 ring-[#078FF5]/30'
-                          : 'hover:bg-slate-50 text-slate-700'
-                      }`}
-                    >
-                      <div>
-                        <div className="text-xs font-bold">{cfg.label}</div>
-                        <div className="text-[10px] text-slate-500">
-                          {cfg.description}
-                        </div>
-                      </div>
-                      {selected && <Check className="h-4 w-4 text-[#078FF5]" />}
-                    </button>
-                  );
-                })}
-              </div>
-
-              <form
-                onSubmit={handleApplyCustomSize}
-                className="mt-3 border-t border-slate-100 pt-2.5"
-              >
-                <div className="mb-1.5 text-[11px] font-bold text-slate-700">
-                  Personalizado (px)
-                </div>
-                <div className="flex items-center gap-1.5">
-                  <input
-                    type="number"
-                    min={420}
-                    max={2800}
-                    value={customWidth}
-                    onChange={(e) => setCustomWidth(e.target.value)}
-                    placeholder="Ancho"
-                    className="w-full rounded-lg border border-slate-200 px-2 py-1.5 text-xs text-slate-800 outline-none focus:border-[#078FF5]"
-                  />
-                  <span className="text-xs font-bold text-slate-400">×</span>
-                  <input
-                    type="number"
-                    min={420}
-                    max={3600}
-                    value={customHeight}
-                    onChange={(e) => setCustomHeight(e.target.value)}
-                    placeholder="Alto"
-                    className="w-full rounded-lg border border-slate-200 px-2 py-1.5 text-xs text-slate-800 outline-none focus:border-[#078FF5]"
-                  />
-                  <button
-                    type="submit"
-                    className="shrink-0 rounded-lg bg-[#078FF5] px-2.5 py-1.5 text-xs font-semibold text-white hover:bg-[#0572C4]"
-                  >
-                    OK
-                  </button>
-                </div>
-              </form>
-            </div>
-          )}
-        </div>
-
-        {/* Sheet Template & Paper Editor Popover */}
-        <div ref={templateMenuRef} className="relative">
-          <button
-            type="button"
-            onClick={() => {
-              setTemplateMenuOpen((v) => !v);
-              setSizeMenuOpen(false);
-            }}
-            title="Plantilla de hoja y tipo de papel (Cornell, Minimalista, Clásica)"
-            className={`inline-flex h-9 items-center gap-1.5 rounded-lg border px-2.5 text-xs font-semibold transition ${
-              templateMenuOpen
-                ? 'border-[#078FF5] bg-[#EBF6FF] text-[#078FF5]'
-                : 'border-slate-200 bg-white text-slate-700 hover:border-[#078FF5]/50 hover:bg-[#F8FAFC]'
+            title="Configurar plantilla, papel y tamaño de hoja"
+            className={`inline-flex h-8 items-center gap-1.5 rounded-lg px-2.5 text-xs font-semibold transition ${
+              sheetMenuOpen
+                ? 'bg-[#EBF6FF] text-[#078FF5]'
+                : 'bg-slate-100/80 text-slate-700 hover:bg-slate-200/70'
             }`}
           >
             <LayoutTemplate className="h-3.5 w-3.5 text-[#078FF5]" />
-            <span className="hidden md:inline">{activeTemplateMeta.shortLabel}</span>
-            <ChevronDown className="h-3.5 w-3.5 text-slate-400" />
+            <span>{activeTemplateMeta.shortLabel}</span>
+            <span className="hidden sm:inline text-slate-300">•</span>
+            <span className="hidden sm:inline text-slate-500 font-medium">
+              {currentCfg.shortLabel}
+            </span>
+            <ChevronDown className="h-3 w-3 text-slate-400" />
           </button>
 
-          {templateMenuOpen && (
-            <div className="absolute left-0 top-11 z-50 w-80 max-w-[92vw] rounded-2xl border border-[#E2E8F0] bg-white p-3.5 shadow-xl space-y-3.5">
-              {/* 1. Template Layout Picker */}
-              <div>
-                <div className="mb-1.5 flex items-center justify-between">
-                  <span className="text-xs font-bold text-slate-900">
-                    Plantilla de Hoja
-                  </span>
-                  <span className="text-[10px] font-semibold text-[#078FF5]">
-                    Logo TiQAL Oficial
-                  </span>
-                </div>
-                <div className="space-y-1.5">
-                  {SHEET_TEMPLATES.map((tpl) => {
-                    const selected = draftStyle.template === tpl.id;
-                    return (
-                      <button
-                        key={tpl.id}
-                        type="button"
-                        onClick={() =>
-                          setDraftStyle((prev) => ({ ...prev, template: tpl.id }))
-                        }
-                        className={`flex w-full items-center justify-between gap-2 rounded-xl border px-2.5 py-2 text-left transition ${
-                          selected
-                            ? 'border-[#078FF5] bg-[#EBF6FF]/75 ring-1 ring-[#078FF5]/25'
-                            : 'border-slate-200 bg-white hover:bg-slate-50'
-                        }`}
-                      >
-                        <div className="min-w-0">
-                          <div
-                            className={`text-xs font-bold ${
-                              selected ? 'text-[#078FF5]' : 'text-slate-800'
-                            }`}
-                          >
-                            {tpl.label}
-                          </div>
-                          <div className="truncate text-[10px] text-slate-500">
-                            {tpl.description}
-                          </div>
-                        </div>
-                        {selected && (
-                          <Check className="h-4 w-4 shrink-0 text-[#078FF5]" />
-                        )}
-                      </button>
-                    );
-                  })}
-                </div>
+          {sheetMenuOpen && (
+            <div className="absolute left-1/2 -translate-x-1/2 sm:left-0 sm:translate-x-0 top-10 z-50 w-80 max-w-[92vw] rounded-2xl border border-slate-200 bg-white p-3.5 shadow-xl">
+              {/* Two clean tabs: Plantilla & Papel | Tamaño */}
+              <div className="mb-3 grid grid-cols-2 rounded-xl bg-slate-100 p-0.5">
+                <button
+                  type="button"
+                  onClick={() => setSheetTab('template')}
+                  className={`rounded-lg py-1.5 text-xs font-bold transition ${
+                    sheetTab === 'template'
+                      ? 'bg-white text-[#078FF5] shadow-sm'
+                      : 'text-slate-600 hover:text-slate-900'
+                  }`}
+                >
+                  Plantilla y Papel
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setSheetTab('size')}
+                  className={`rounded-lg py-1.5 text-xs font-bold transition ${
+                    sheetTab === 'size'
+                      ? 'bg-white text-[#078FF5] shadow-sm'
+                      : 'text-slate-600 hover:text-slate-900'
+                  }`}
+                >
+                  Tamaño de Hoja
+                </button>
               </div>
 
-              {/* 2. Paper Background Pattern */}
-              <div>
-                <div className="mb-1.5 text-[11px] font-bold text-slate-700">
-                  Tipo de Papel
-                </div>
-                <div className="grid grid-cols-4 gap-1.5">
-                  {PAPER_PATTERNS.map((pat) => {
-                    const selected = draftStyle.paper === pat.id;
-                    return (
-                      <button
-                        key={pat.id}
-                        type="button"
-                        onClick={() =>
-                          setDraftStyle((prev) => ({ ...prev, paper: pat.id }))
-                        }
-                        className={`rounded-lg border py-1.5 text-[11px] font-semibold transition ${
-                          selected
-                            ? 'border-[#078FF5] bg-[#078FF5] text-white shadow-sm'
-                            : 'border-slate-200 bg-slate-50 text-slate-700 hover:border-slate-300 hover:bg-white'
-                        }`}
-                      >
-                        {pat.label}
-                      </button>
-                    );
-                  })}
-                </div>
-              </div>
-
-              {/* 3. Spacing (when paper is not blank) */}
-              {draftStyle.paper !== 'blank' && (
-                <div className="flex items-center justify-between gap-2">
-                  <span className="text-[11px] font-bold text-slate-700">
-                    Espaciado
-                  </span>
-                  <div className="flex items-center gap-1 rounded-lg bg-slate-100 p-0.5">
-                    {GRID_SPACINGS.map((sp) => {
-                      const active = draftStyle.spacing === sp.value;
+              {sheetTab === 'template' ? (
+                <div className="space-y-3">
+                  {/* Layout Picker */}
+                  <div className="space-y-1.5">
+                    {SHEET_TEMPLATES.map((tpl) => {
+                      const selected = draftStyle.template === tpl.id;
                       return (
                         <button
-                          key={sp.value}
+                          key={tpl.id}
                           type="button"
                           onClick={() =>
                             setDraftStyle((prev) => ({
                               ...prev,
-                              spacing: sp.value,
+                              template: tpl.id,
                             }))
                           }
-                          className={`rounded-md px-2.5 py-1 text-[11px] font-semibold transition ${
-                            active
-                              ? 'bg-white text-[#078FF5] shadow-sm'
-                              : 'text-slate-600 hover:text-slate-900'
+                          className={`flex w-full items-center justify-between gap-2 rounded-xl border px-2.5 py-2 text-left transition ${
+                            selected
+                              ? 'border-[#078FF5] bg-[#EBF6FF]/70'
+                              : 'border-slate-200/80 bg-white hover:bg-slate-50'
                           }`}
                         >
-                          {sp.label}
+                          <div className="min-w-0">
+                            <div
+                              className={`text-xs font-bold ${
+                                selected ? 'text-[#078FF5]' : 'text-slate-800'
+                              }`}
+                            >
+                              {tpl.label}
+                            </div>
+                            <div className="truncate text-[10px] text-slate-500">
+                              {tpl.description}
+                            </div>
+                          </div>
+                          {selected && (
+                            <Check className="h-4 w-4 shrink-0 text-[#078FF5]" />
+                          )}
                         </button>
                       );
                     })}
                   </div>
-                </div>
-              )}
 
-              {/* 4. Cornell Column Customization */}
-              {draftStyle.template === 'cornell' && (
-                <div className="rounded-xl border border-slate-200 bg-[#F8FAFC] p-2.5 space-y-2">
+                  {/* Paper Pattern */}
                   <div>
-                    <label className="mb-1 block text-[10px] font-bold uppercase tracking-wider text-slate-500">
-                      Título columna izquierda
-                    </label>
-                    <input
-                      type="text"
-                      maxLength={36}
-                      value={draftStyle.cornellTitle}
-                      onChange={(e) =>
-                        setDraftStyle((prev) => ({
-                          ...prev,
-                          cornellTitle: e.target.value,
-                        }))
-                      }
-                      placeholder="CONCEPTOS / COMANDOS"
-                      className="w-full rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-800 outline-none focus:border-[#078FF5]"
-                    />
-                  </div>
-                  <div className="flex items-center justify-between">
-                    <span className="text-[11px] font-semibold text-slate-600">
-                      Ancho columna
-                    </span>
-                    <div className="flex items-center gap-1">
-                      {[20, 24, 28].map((pct) => (
-                        <button
-                          key={pct}
-                          type="button"
-                          onClick={() =>
-                            setDraftStyle((prev) => ({
-                              ...prev,
-                              cornellWidthPct: pct,
-                            }))
-                          }
-                          className={`rounded-md px-2 py-0.5 text-[11px] font-bold transition ${
-                            draftStyle.cornellWidthPct === pct
-                              ? 'bg-[#078FF5] text-white'
-                              : 'bg-white text-slate-600 ring-1 ring-slate-200 hover:text-[#078FF5]'
-                          }`}
-                        >
-                          {pct}%
-                        </button>
-                      ))}
+                    <div className="mb-1.5 text-[11px] font-bold text-slate-600">
+                      Fondo de papel
+                    </div>
+                    <div className="grid grid-cols-4 gap-1.5">
+                      {PAPER_PATTERNS.map((pat) => {
+                        const selected = draftStyle.paper === pat.id;
+                        return (
+                          <button
+                            key={pat.id}
+                            type="button"
+                            onClick={() =>
+                              setDraftStyle((prev) => ({
+                                ...prev,
+                                paper: pat.id,
+                              }))
+                            }
+                            className={`rounded-lg py-1.5 text-[11px] font-semibold transition ${
+                              selected
+                                ? 'bg-[#078FF5] text-white shadow-sm'
+                                : 'bg-slate-100 text-slate-700 hover:bg-slate-200/70'
+                            }`}
+                          >
+                            {pat.label}
+                          </button>
+                        );
+                      })}
                     </div>
                   </div>
+
+                  {/* Grid Spacing */}
+                  {draftStyle.paper !== 'blank' && (
+                    <div className="flex items-center justify-between">
+                      <span className="text-[11px] font-semibold text-slate-600">
+                        Espaciado
+                      </span>
+                      <div className="flex items-center gap-1 rounded-lg bg-slate-100 p-0.5">
+                        {GRID_SPACINGS.map((sp) => (
+                          <button
+                            key={sp.value}
+                            type="button"
+                            onClick={() =>
+                              setDraftStyle((prev) => ({
+                                ...prev,
+                                spacing: sp.value,
+                              }))
+                            }
+                            className={`rounded-md px-2.5 py-0.5 text-[11px] font-semibold transition ${
+                              draftStyle.spacing === sp.value
+                                ? 'bg-white text-[#078FF5] shadow-sm'
+                                : 'text-slate-600'
+                            }`}
+                          >
+                            {sp.label}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+
+                  {/* Cornell Customization */}
+                  {draftStyle.template === 'cornell' && (
+                    <div className="rounded-xl bg-slate-50 p-2.5 space-y-2 border border-slate-200/70">
+                      <label className="flex cursor-pointer items-center justify-between text-xs font-semibold text-slate-700">
+                        <span>Columna izquierda</span>
+                        <input
+                          type="checkbox"
+                          checked={draftStyle.showCornellColumn !== false}
+                          onChange={(e) =>
+                            setDraftStyle((prev) => ({
+                              ...prev,
+                              showCornellColumn: e.target.checked,
+                            }))
+                          }
+                          className="h-3.5 w-3.5 rounded accent-[#078FF5]"
+                        />
+                      </label>
+                      {draftStyle.showCornellColumn !== false && (
+                        <>
+                          <input
+                            type="text"
+                            maxLength={36}
+                            value={draftStyle.cornellTitle}
+                            onChange={(e) =>
+                              setDraftStyle((prev) => ({
+                                ...prev,
+                                cornellTitle: e.target.value,
+                              }))
+                            }
+                            placeholder="CONCEPTOS / COMANDOS"
+                            className="w-full rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-800 outline-none focus:border-[#078FF5]"
+                          />
+                          <div className="flex items-center justify-between">
+                            <span className="text-[11px] font-semibold text-slate-500">
+                              Ancho columna
+                            </span>
+                            <div className="flex items-center gap-1">
+                              {[20, 24, 28].map((pct) => (
+                                <button
+                                  key={pct}
+                                  type="button"
+                                  onClick={() =>
+                                    setDraftStyle((prev) => ({
+                                      ...prev,
+                                      cornellWidthPct: pct,
+                                    }))
+                                  }
+                                  className={`rounded-md px-2 py-0.5 text-[11px] font-bold transition ${
+                                    draftStyle.cornellWidthPct === pct
+                                      ? 'bg-[#078FF5] text-white'
+                                      : 'bg-white text-slate-600 ring-1 ring-slate-200'
+                                  }`}
+                                >
+                                  {pct}%
+                                </button>
+                              ))}
+                            </div>
+                          </div>
+                        </>
+                      )}
+                    </div>
+                  )}
+
+                  {/* Header / Footer Toggles */}
+                  <div className="flex items-center justify-between border-t border-slate-100 pt-2 text-xs">
+                    <label className="inline-flex cursor-pointer items-center gap-1.5 font-medium text-slate-700">
+                      <input
+                        type="checkbox"
+                        checked={draftStyle.showHeader}
+                        onChange={(e) =>
+                          setDraftStyle((prev) => ({
+                            ...prev,
+                            showHeader: e.target.checked,
+                          }))
+                        }
+                        className="h-3.5 w-3.5 rounded accent-[#078FF5]"
+                      />
+                      <span>Cabecera TiQAL</span>
+                    </label>
+                    <label className="inline-flex cursor-pointer items-center gap-1.5 font-medium text-slate-700">
+                      <input
+                        type="checkbox"
+                        checked={draftStyle.showFooter}
+                        onChange={(e) =>
+                          setDraftStyle((prev) => ({
+                            ...prev,
+                            showFooter: e.target.checked,
+                          }))
+                        }
+                        className="h-3.5 w-3.5 rounded accent-[#078FF5]"
+                      />
+                      <span>Pie / Firma</span>
+                    </label>
+                  </div>
+
+                  {/* Scope Apply Buttons */}
+                  <div className="grid grid-cols-2 gap-2">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        onApplySheetStyle(draftStyle, 'page');
+                        setSheetMenuOpen(false);
+                      }}
+                      className="rounded-xl bg-[#EBF6FF] py-2 text-xs font-bold text-[#078FF5] transition hover:bg-[#078FF5] hover:text-white"
+                    >
+                      Solo esta hoja
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        onApplySheetStyle(draftStyle, 'all');
+                        setSheetMenuOpen(false);
+                      }}
+                      className="rounded-xl bg-[#078FF5] py-2 text-xs font-bold text-white transition hover:bg-[#0572C4]"
+                    >
+                      Todo el cuaderno
+                    </button>
+                  </div>
+                </div>
+              ) : (
+                <div className="space-y-2.5">
+                  <div className="flex items-center justify-between px-0.5">
+                    <span className="text-[11px] font-semibold text-slate-500">
+                      Proporción de lámina
+                    </span>
+                    <button
+                      type="button"
+                      onClick={handleSwapOrientation}
+                      className="inline-flex items-center gap-1 rounded-md bg-[#EBF6FF] px-2 py-1 text-[11px] font-semibold text-[#078FF5] hover:bg-[#078FF5] hover:text-white"
+                    >
+                      <ArrowLeftRight className="h-3 w-3" />
+                      <span>Rotar</span>
+                    </button>
+                  </div>
+
+                  <div className="space-y-1">
+                    {PRESET_PAGE_FORMATS.map((fmt) => {
+                      const cfg = PAGE_FORMATS[fmt];
+                      const selected = activeNotebook.pageFormat === fmt;
+                      return (
+                        <button
+                          key={fmt}
+                          type="button"
+                          onClick={() => {
+                            onChangePageFormat(fmt);
+                            setSheetMenuOpen(false);
+                          }}
+                          className={`flex w-full items-center justify-between rounded-xl px-2.5 py-2 text-left transition ${
+                            selected
+                              ? 'bg-[#EBF6FF] text-[#078FF5]'
+                              : 'hover:bg-slate-50 text-slate-700'
+                          }`}
+                        >
+                          <div>
+                            <div className="text-xs font-bold">{cfg.label}</div>
+                            <div className="text-[10px] text-slate-500">
+                              {cfg.description}
+                            </div>
+                          </div>
+                          {selected && <Check className="h-4 w-4 text-[#078FF5]" />}
+                        </button>
+                      );
+                    })}
+                  </div>
+
+                  <form
+                    onSubmit={handleApplyCustomSize}
+                    className="border-t border-slate-100 pt-2.5"
+                  >
+                    <div className="mb-1.5 text-[11px] font-bold text-slate-600">
+                      Personalizado (px)
+                    </div>
+                    <div className="flex items-center gap-1.5">
+                      <input
+                        type="number"
+                        min={420}
+                        max={2800}
+                        value={customWidth}
+                        onChange={(e) => setCustomWidth(e.target.value)}
+                        className="w-full rounded-lg border border-slate-200 px-2 py-1.5 text-xs outline-none focus:border-[#078FF5]"
+                      />
+                      <span className="text-xs text-slate-400">×</span>
+                      <input
+                        type="number"
+                        min={420}
+                        max={3600}
+                        value={customHeight}
+                        onChange={(e) => setCustomHeight(e.target.value)}
+                        className="w-full rounded-lg border border-slate-200 px-2 py-1.5 text-xs outline-none focus:border-[#078FF5]"
+                      />
+                      <button
+                        type="submit"
+                        className="shrink-0 rounded-lg bg-[#078FF5] px-2.5 py-1.5 text-xs font-semibold text-white hover:bg-[#0572C4]"
+                      >
+                        OK
+                      </button>
+                    </div>
+                  </form>
                 </div>
               )}
-
-              {/* 5. Header / Footer toggles */}
-              <div className="flex items-center justify-between gap-2 border-t border-slate-100 pt-2.5 text-xs">
-                <label className="inline-flex cursor-pointer items-center gap-1.5 font-medium text-slate-700">
-                  <input
-                    type="checkbox"
-                    checked={draftStyle.showHeader}
-                    onChange={(e) =>
-                      setDraftStyle((prev) => ({
-                        ...prev,
-                        showHeader: e.target.checked,
-                      }))
-                    }
-                    className="h-3.5 w-3.5 rounded accent-[#078FF5]"
-                  />
-                  <span>Cabecera TiQAL</span>
-                </label>
-                <label className="inline-flex cursor-pointer items-center gap-1.5 font-medium text-slate-700">
-                  <input
-                    type="checkbox"
-                    checked={draftStyle.showFooter}
-                    onChange={(e) =>
-                      setDraftStyle((prev) => ({
-                        ...prev,
-                        showFooter: e.target.checked,
-                      }))
-                    }
-                    className="h-3.5 w-3.5 rounded accent-[#078FF5]"
-                  />
-                  <span>Pie / Firma</span>
-                </label>
-              </div>
-
-              {/* 6. Apply Scope Actions */}
-              <div className="grid grid-cols-2 gap-2 pt-0.5">
-                <button
-                  type="button"
-                  onClick={() => {
-                    onApplySheetStyle(draftStyle, 'page');
-                    setTemplateMenuOpen(false);
-                  }}
-                  className="rounded-xl border border-[#078FF5]/40 bg-[#EBF6FF] py-2 text-xs font-bold text-[#078FF5] transition hover:bg-[#078FF5] hover:text-white"
-                >
-                  Solo esta hoja
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    onApplySheetStyle(draftStyle, 'all');
-                    setTemplateMenuOpen(false);
-                  }}
-                  className="rounded-xl bg-[#078FF5] py-2 text-xs font-bold text-white shadow-sm shadow-[#078FF5]/25 transition hover:bg-[#0572C4]"
-                >
-                  Todo el cuaderno
-                </button>
-              </div>
             </div>
           )}
         </div>
 
-        {/* Center Active Page Quick Action */}
         <button
           type="button"
           onClick={onCenterPage}
-          title="Centrar hoja actual en pantalla"
-          className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-2.5 text-xs font-semibold text-slate-600 transition hover:border-[#078FF5]/50 hover:bg-[#EBF6FF] hover:text-[#078FF5]"
+          title="Centrar hoja actual"
+          className="inline-flex h-8 w-8 items-center justify-center rounded-lg text-slate-500 transition hover:bg-slate-100 hover:text-[#078FF5]"
         >
-          <Crosshair className="h-3.5 w-3.5 text-[#078FF5]" />
-          <span className="hidden xl:inline">Centrar</span>
+          <Crosshair className="h-4 w-4" />
         </button>
 
-        {/* Page Indicator */}
-        <div className="hidden lg:flex items-center gap-1.5 rounded-lg bg-slate-100/80 px-2.5 py-1 text-xs font-medium text-slate-600">
-          <span>Pág.</span>
-          <span className="font-bold text-[#078FF5]">{activePageNumber}</span>
-          <span className="text-slate-400">/</span>
-          <span>{totalPages}</span>
-        </div>
+        <span className="hidden md:inline-block px-1.5 text-xs font-medium text-slate-400 tabular-nums">
+          {activePageNumber} / {totalPages}
+        </span>
       </div>
 
-      {/* Right: Sync, Add Page shortcut, JSON Backup, Multi-page PDF Export */}
-      <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
-        {renderSyncBadge()}
+      {/* Right: Sync Dot + Presentation Mode + More Menu (.JSON) + Clean Primary PDF */}
+      <div className="flex shrink-0 items-center gap-1">
+        {renderSyncIndicator()}
 
         <button
           type="button"
           onClick={onAddPage}
-          title="Agregar nueva página TiQAL"
-          className="inline-flex sm:hidden h-9 w-9 items-center justify-center rounded-lg border border-[#078FF5]/30 bg-[#EBF6FF] text-[#078FF5]"
+          title="Nueva página"
+          className="inline-flex sm:hidden h-8 w-8 items-center justify-center rounded-lg text-[#078FF5] hover:bg-[#EBF6FF]"
         >
           <Plus className="h-4 w-4" />
         </button>
 
+        <button
+          type="button"
+          onClick={onEnterPresentation}
+          title="Modo Foco / Presentación (ocultar barras)"
+          className="hidden sm:inline-flex h-8 w-8 items-center justify-center rounded-lg text-slate-500 transition hover:bg-slate-100 hover:text-slate-900"
+        >
+          <Maximize2 className="h-4 w-4" />
+        </button>
+
+        {/* Compact More Menu holding .JSON import/export & Storage */}
         <input
           ref={fileInputRef}
           type="file"
@@ -667,48 +674,90 @@ export const TopBar: React.FC<TopBarProps> = ({
           onChange={handleFileChange}
         />
 
-        <div className="hidden sm:flex items-center rounded-lg border border-slate-200 bg-white p-0.5">
+        <div ref={moreMenuRef} className="relative">
           <button
             type="button"
-            onClick={() => fileInputRef.current?.click()}
-            title="Importar respaldo .json"
-            className="inline-flex h-7 items-center gap-1 rounded-md px-2 text-xs font-medium text-slate-600 transition hover:bg-slate-100 hover:text-slate-900"
+            onClick={() => {
+              setMoreMenuOpen((v) => !v);
+              setSheetMenuOpen(false);
+            }}
+            title="Más opciones (respaldos JSON y almacenamiento)"
+            className="inline-flex h-8 w-8 items-center justify-center rounded-lg text-slate-500 transition hover:bg-slate-100 hover:text-slate-900"
           >
-            <Upload className="h-3.5 w-3.5" />
-            <span className="hidden xl:inline">Importar</span>
+            <MoreHorizontal className="h-4 w-4" />
           </button>
-          <div className="h-4 w-px bg-slate-200" />
-          <button
-            type="button"
-            onClick={onExportJson}
-            title="Descargar respaldo .json"
-            className="inline-flex h-7 items-center gap-1 rounded-md px-2 text-xs font-medium text-slate-600 transition hover:bg-slate-100 hover:text-slate-900"
-          >
-            <Download className="h-3.5 w-3.5" />
-            <span className="hidden xl:inline">.JSON</span>
-          </button>
+
+          {moreMenuOpen && (
+            <div className="absolute right-0 top-10 z-50 w-52 rounded-xl border border-slate-200 bg-white p-1.5 shadow-xl">
+              <button
+                type="button"
+                onClick={() => {
+                  setMoreMenuOpen(false);
+                  onExportJson();
+                }}
+                className="flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-xs font-medium text-slate-700 hover:bg-slate-50"
+              >
+                <Download className="h-3.5 w-3.5 text-slate-400" />
+                <span>Guardar respaldo .JSON</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setMoreMenuOpen(false);
+                  fileInputRef.current?.click();
+                }}
+                className="flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-xs font-medium text-slate-700 hover:bg-slate-50"
+              >
+                <Upload className="h-3.5 w-3.5 text-slate-400" />
+                <span>Importar archivo .JSON</span>
+              </button>
+              <div className="my-1 h-px bg-slate-100" />
+              <button
+                type="button"
+                onClick={() => {
+                  setMoreMenuOpen(false);
+                  onEnterPresentation();
+                }}
+                className="flex sm:hidden w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-xs font-medium text-slate-700 hover:bg-slate-50"
+              >
+                <Maximize2 className="h-3.5 w-3.5 text-slate-400" />
+                <span>Modo Presentación</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setMoreMenuOpen(false);
+                  onOpenSync();
+                }}
+                className="flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-xs font-medium text-slate-700 hover:bg-slate-50"
+              >
+                <Cloud className="h-3.5 w-3.5 text-[#078FF5]" />
+                <span>Nube y copias locales</span>
+              </button>
+            </div>
+          )}
         </div>
 
+        {/* Clean Primary PDF Button */}
         <button
           type="button"
           disabled={isExportingPdf}
           onClick={onExportPdf}
-          className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-[#078FF5] px-3 text-xs sm:text-sm font-semibold text-white shadow-sm shadow-[#078FF5]/25 transition hover:bg-[#0572C4] active:scale-[0.99] disabled:cursor-not-allowed disabled:opacity-70"
+          className="ml-0.5 inline-flex h-8 items-center gap-1.5 rounded-lg bg-[#078FF5] px-2.5 sm:px-3 text-xs font-semibold text-white transition hover:bg-[#0572C4] active:scale-[0.98] disabled:opacity-70"
         >
           {isExportingPdf ? (
             <>
-              <Loader2 className="h-4 w-4 animate-spin" />
+              <Loader2 className="h-3.5 w-3.5 animate-spin" />
               <span>
                 {pdfProgress
-                  ? `PDF ${pdfProgress.current}/${pdfProgress.total}`
-                  : 'Generando...'}
+                  ? `${pdfProgress.current}/${pdfProgress.total}`
+                  : 'PDF...'}
               </span>
             </>
           ) : (
             <>
-              <FileDown className="h-4 w-4" />
-              <span className="hidden sm:inline">Exportar PDF</span>
-              <span className="sm:hidden">PDF</span>
+              <FileDown className="h-3.5 w-3.5" />
+              <span className="hidden sm:inline">PDF</span>
             </>
           )}
         </button>
