@@ -1,0 +1,126 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  html,
+  body,
+  #root {
+    height: 100%;
+    width: 100%;
+    margin: 0;
+    padding: 0;
+    overflow: hidden;
+    background-color: #ffffff;
+    font-family: 'Plus Jakarta Sans', 'Inter', system-ui, -apple-system, sans-serif;
+    /* Prevent Safari iPadOS elastic overscroll bounce and text selection while sketching */
+    overscroll-behavior: none;
+    -webkit-overflow-scrolling: auto;
+    -webkit-user-select: none;
+    user-select: none;
+    -webkit-touch-callout: none;
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  /* Allow normal selection inside modal/form inputs */
+  input,
+  textarea,
+  select {
+    -webkit-user-select: text;
+    user-select: text;
+  }
+}
+
+/* Apple Pencil & Touch Optimization for Excalidraw Canvas */
+.tiqal-canvas-wrapper,
+.tiqal-canvas-wrapper .excalidraw,
+.tiqal-canvas-wrapper .excalidraw__canvas {
+  touch-action: none !important;
+  -webkit-user-select: none !important;
+  user-select: none !important;
+  overscroll-behavior: none !important;
+}
+
+/* TiQAL Light Mode Brand Accent Overrides inside Excalidraw */
+.tiqal-canvas-wrapper .excalidraw {
+  --color-primary: #078ff5;
+  --color-primary-darker: #0572c4;
+  --color-primary-darkest: #045ea3;
+  --color-primary-light: #ebf6ff;
+  --color-primary-light-darker: #d6ecff;
+  --color-surface-primary-container: #ebf6ff;
+  --color-on-primary-container: #0572c4;
+  --color-brand-hover: #0572c4;
+  --color-brand-active: #045ea3;
+  --color-selection: #078ff5;
+  --island-bg-color: #ffffff;
+  --default-border-color: #e2e8f0;
+  --ui-font: 'Plus Jakarta Sans', 'Inter', system-ui, -apple-system, sans-serif;
+}
+
+/* Hide noisy helper banner ("Para mover el lienzo...") */
+.tiqal-canvas-wrapper .excalidraw .HintViewer {
+  display: none !important;
+}
+
+/* Dock Excalidraw Toolbar vertically on the RIGHT side (top to bottom) */
+.tiqal-canvas-wrapper .excalidraw:not(.excalidraw--mobile) .shapes-section {
+  position: absolute !important;
+  top: 64px !important;
+  right: 16px !important;
+  left: auto !important;
+  z-index: 6 !important;
+  width: auto !important;
+  display: flex !important;
+  flex-direction: column !important;
+  align-items: center !important;
+  gap: 8px !important;
+  justify-content: flex-start !important;
+}
+
+.tiqal-canvas-wrapper .excalidraw:not(.excalidraw--mobile) .App-toolbar {
+  padding: 0.3rem !important;
+  border-radius: 14px !important;
+  border: 1px solid #e2e8f0 !important;
+  box-shadow: 0 8px 24px -6px rgba(15, 23, 42, 0.12) !important;
+  background-color: #ffffff !important;
+}
+
+.tiqal-canvas-wrapper .excalidraw:not(.excalidraw--mobile) .App-toolbar .Stack_horizontal {
+  grid-auto-flow: row !important;
+  grid-template-columns: auto !important;
+  grid-auto-rows: min-content !important;
+  justify-items: center !important;
+}
+
+.tiqal-canvas-wrapper .excalidraw:not(.excalidraw--mobile) .App-toolbar__divider {
+  width: 1.5rem !important;
+  height: 1px !important;
+  margin: 0.25rem auto !important;
+}
+
+/* Keep extra tools dropdown neatly visible to the left of the right vertical toolbar */
+.tiqal-canvas-wrapper .excalidraw:not(.excalidraw--mobile) .App-toolbar__extra-tools-dropdown {
+  right: calc(100% + 10px) !important;
+  top: 0 !important;
+  margin-top: 0 !important;
+}
+
+/* Clean minimalist scrollbars for sidebar & modals */
+.custom-scrollbar::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+.custom-scrollbar::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.custom-scrollbar::-webkit-scrollbar-thumb {
+  background: #cbd5e1;
+  border-radius: 999px;
+}
+
+.custom-scrollbar::-webkit-scrollbar-thumb:hover {
+  background: #94a3b8;
+}
