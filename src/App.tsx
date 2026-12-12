@@ -120,6 +120,19 @@ export const App: React.FC = () => {
       appState: AppState,
       files: BinaryFiles,
     ) => {
+      // Never interrupt in-progress strokes, multi-point curved arrows, drags, or text editing
+      const isInteracting = Boolean(
+        appState.newElement ||
+          appState.multiElement ||
+          appState.selectedElementsAreBeingDragged ||
+          appState.resizingElement ||
+          appState.editingTextElement ||
+          appState.editingLinearElement,
+      );
+      if (isInteracting) {
+        return;
+      }
+
       const nextVersion = getSceneVersion(elements);
       if (nextVersion !== sceneVersion) {
         setLiveElements(elements);

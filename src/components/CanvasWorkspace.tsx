@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useRef } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef } from 'react';
 import { Excalidraw, THEME } from '@excalidraw/excalidraw';
 import '@excalidraw/excalidraw/index.css';
 import type {
@@ -16,6 +16,18 @@ import {
 import type { NotebookFull } from '../types/notebook';
 import { StickyNoteDock } from './StickyNoteDock';
 import { centerFrameReliably } from '../utils/viewport';
+
+const EXCALIDRAW_UI_OPTIONS = {
+  canvasActions: {
+    changeViewBackgroundColor: true,
+    clearCanvas: false,
+    loadScene: false,
+    saveAsImage: true,
+    saveToActiveFile: false,
+    toggleTheme: false,
+    export: false,
+  },
+} as const;
 
 interface CanvasWorkspaceProps {
   notebook: NotebookFull;
@@ -42,6 +54,7 @@ export const CanvasWorkspace: React.FC<CanvasWorkspaceProps> = ({
   const containerRef = useRef<HTMLDivElement | null>(null);
   const lastFocusedNotebookIdRef = useRef<string | null>(null);
   const lastRemoteRevRef = useRef(remoteRevision);
+  const pendingRemoteNotebookRef = useRef<NotebookFull | null>(null);
 
   // Prevent iPadOS Safari page bounce / accidental native zoom gestures
   useEffect(() => {
@@ -63,19 +76,72 @@ export const CanvasWorkspace: React.FC<CanvasWorkspaceProps> = ({
     };
   }, []);
 
-  // Apply remote Supabase Realtime updates smoothly without unmounting Excalidraw
-  useEffect(() => {
-    if (remoteRevision === lastRemoteRevRef.current) return;
-    lastRemoteRevRef.current = remoteRevision;
-
+  const applyNotebookToCanvas = useCallback((nb: NotebookFull) => {
     const api = apiRef.current;
     if (!api) return;
 
-    api.addFiles(Object.values(notebook.files));
+    const state = api.getAppState();
+    const isBusy = Boolean(
+      state.newElement ||
+        state.multiElement ||
+        state.selectedElementsAreBeingDragged ||
+        state.resizingElement ||
+        state.editingTextElement ||
+        state.editingLinearElement,
+    );
+
+    if (isBusy) {
+      pendingRemoteNotebookRef.current = nb;
+      return;
+    }
+
+    pendingRemoteNotebookRef.current = null;
+    const incomingFiles = Object.values(nb.files);
+    if (incomingFiles.length > 0) {
+      api.addFiles(incomingFiles);
+    }
     api.updateScene({
-      elements: notebook.elements,
+      elements: nb.elements,
     });
-  }, [remoteRevision, notebook]);
+    window.requestAnimationFrame(() => {
+      api.refresh();
+    });
+  }, []);
+
+  // Apply remote Supabase Realtime/Sync updates smoothly without interrupting drawing
+  useEffect(() => {
+    if (remoteRevision === lastRemoteRevRef.current) return;
+    lastRemoteRevRef.current = remoteRevision;
+    applyNotebookToCanvas(notebook);
+  }, [remoteRevision, notebook, applyNotebookToCanvas]);
+
+  // Flush any deferred remote update as soon as user finishes their active stroke
+  const handleExcalidrawChange = useCallback(
+    (
+      elements: readonly ExcalidrawElement[],
+      appState: AppState,
+      files: BinaryFiles,
+    ) => {
+      onSceneChange(elements, appState, files);
+
+      if (
+        pendingRemoteNotebookRef.current &&
+        !appState.newElement &&
+        !appState.multiElement &&
+        !appState.selectedElementsAreBeingDragged &&
+        !appState.resizingElement &&
+        !appState.editingTextElement &&
+        !appState.editingLinearElement
+      ) {
+        const queued = pendingRemoteNotebookRef.current;
+        pendingRemoteNotebookRef.current = null;
+        window.setTimeout(() => {
+          applyNotebookToCanvas(queued);
+        }, 50);
+      }
+    },
+    [onSceneChange, applyNotebookToCanvas],
+  );
 
   const handleApiMount = useCallback(
     (api: ExcalidrawImperativeAPI) => {
@@ -94,14 +160,13 @@ export const CanvasWorkspace: React.FC<CanvasWorkspaceProps> = ({
         const pages = extractPageFrames(notebook.elements);
         if (pages.length > 0) {
           onVisiblePageChange(pages[0].id);
-          // Slight delay ensures Excalidraw finished reading initialData + container size
           window.setTimeout(() => {
             centerFrameReliably(api, pages[0].frameElement, false);
           }, 90);
         }
       }
     },
-    [notebook.meta.id, notebook.elements, notebook.files, onApiReady, onVisiblePageChange],
+    [notebook.meta.id, onApiReady, onVisiblePageChange],
   );
 
   // Detect which page Frame is closest to viewport center while scrolling/panning
@@ -141,7 +206,22 @@ export const CanvasWorkspace: React.FC<CanvasWorkspaceProps> = ({
     };
   }, [onVisiblePageChange]);
 
-  const initialDefaults = getDefaultAppState();
+  // Keep initialData referentially stable per notebook so Excalidraw never re-renders mid-stroke
+  const stableInitialData = useMemo(() => {
+    const initialDefaults = getDefaultAppState();
+    return {
+      elements: notebook.elements,
+      appState: {
+        ...initialDefaults,
+        ...notebook.appState,
+        theme: THEME.LIGHT,
+        viewBackgroundColor:
+          notebook.appState.viewBackgroundColor || TIQAL_COLORS.canvasBg,
+      },
+      files: notebook.files,
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [notebook.meta.id]);
 
   return (
     <div
@@ -154,31 +234,9 @@ export const CanvasWorkspace: React.FC<CanvasWorkspaceProps> = ({
         theme={THEME.LIGHT}
         langCode="es-ES"
         name={notebook.meta.title}
-        initialData={{
-          elements: notebook.elements,
-          appState: {
-            ...initialDefaults,
-            ...notebook.appState,
-            theme: THEME.LIGHT,
-            viewBackgroundColor:
-              notebook.appState.viewBackgroundColor || TIQAL_COLORS.canvasBg,
-          },
-          files: notebook.files,
-        }}
-        onChange={(elements, appState, files) => {
-          onSceneChange(elements, appState, files);
-        }}
-        UIOptions={{
-          canvasActions: {
-            changeViewBackgroundColor: true,
-            clearCanvas: false,
-            loadScene: false,
-            saveAsImage: true,
-            saveToActiveFile: false,
-            toggleTheme: false,
-            export: false,
-          },
-        }}
+        initialData={stableInitialData}
+        onChange={handleExcalidrawChange}
+        UIOptions={EXCALIDRAW_UI_OPTIONS}
       />
 
       <StickyNoteDock

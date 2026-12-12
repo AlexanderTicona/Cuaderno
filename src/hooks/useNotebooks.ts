@@ -19,6 +19,8 @@ import {
 } from '../services/storage';
 import {
   deleteNotebookFromCloud,
+  fetchRemoteNotebookTimestamps,
+  fetchSingleRemoteNotebook,
   getCurrentCloudUser,
   isSupabaseConfigured,
   pullNotebooksFromCloud,
@@ -53,6 +55,15 @@ function pickPersistedAppState(appState: AppState): PersistedAppState {
   };
 }
 
+function hasUserDrawings(elements: readonly ExcalidrawElement[]): boolean {
+  return elements.some(
+    (el) =>
+      !el.isDeleted &&
+      el.type !== 'frame' &&
+      !el.customData?.tiqalTemplate,
+  );
+}
+
 export function useNotebooks() {
   const [notebooks, setNotebooks] = useState<NotebookMeta[]>([]);
   const [activeNotebook, setActiveNotebook] = useState<NotebookFull | null>(null);
@@ -73,6 +84,7 @@ export function useNotebooks() {
   const cloudPushTimerRef = useRef<number | null>(null);
   const pendingDraftRef = useRef<NotebookFull | null>(null);
   const cloudUserRef = useRef<User | null>(null);
+  const isPushingCloudRef = useRef(false);
 
   useEffect(() => {
     activeNotebookRef.current = activeNotebook;
@@ -120,36 +132,83 @@ export function useNotebooks() {
     };
   }, []);
 
-  // Realtime cloud subscription when user is signed into Supabase
+  const applyRemoteNotebookUpdate = useCallback(async (remoteNb: NotebookFull) => {
+    const localList = await listNotebooks();
+    const existing = localList.find((item) => item.id === remoteNb.meta.id);
+    if (existing && existing.updatedAt >= remoteNb.meta.updatedAt) {
+      return;
+    }
+
+    await saveNotebook(remoteNb);
+    const updatedList = await listNotebooks();
+    setNotebooks(updatedList);
+
+    if (activeNotebookRef.current?.meta.id === remoteNb.meta.id) {
+      // Prevent echo-loop when Excalidraw fires onChange after applying remote elements
+      lastSavedSignatureRef.current = `${remoteNb.meta.id}:${getSceneVersion(remoteNb.elements)}:${Object.keys(remoteNb.files).length}`;
+      activeNotebookRef.current = remoteNb;
+      setActiveNotebook(remoteNb);
+      setLastSavedAt(remoteNb.meta.updatedAt);
+      setRemoteRevision((v) => v + 1);
+    }
+    setSyncStatus('synced');
+  }, []);
+
+  // Realtime cloud subscription + lightweight 3s fallback check (Safari iPadOS safe)
   useEffect(() => {
     if (!cloudUser) return;
 
-    const unsubscribe = subscribeToCloudNotebooks(cloudUser.id, async (remoteNb) => {
-      const localList = await listNotebooks();
-      const existing = localList.find((item) => item.id === remoteNb.meta.id);
-      if (existing && existing.updatedAt >= remoteNb.meta.updatedAt) {
+    const unsubscribe = subscribeToCloudNotebooks(cloudUser.id, (remoteNb) => {
+      void applyRemoteNotebookUpdate(remoteNb);
+    });
+
+    const checkRemoteTimestamps = async () => {
+      if (
+        document.visibilityState !== 'visible' ||
+        !navigator.onLine ||
+        isPushingCloudRef.current ||
+        pendingDraftRef.current
+      ) {
         return;
       }
 
-      await saveNotebook(remoteNb);
-      const updatedList = await listNotebooks();
-      setNotebooks(updatedList);
+      const remoteMetaList = await fetchRemoteNotebookTimestamps(cloudUser.id);
+      if (remoteMetaList.length === 0) return;
 
-      if (activeNotebookRef.current?.meta.id === remoteNb.meta.id) {
-        // Prevent echo-loop when Excalidraw fires onChange after applying remote elements
-        lastSavedSignatureRef.current = `${remoteNb.meta.id}:${getSceneVersion(remoteNb.elements)}:${Object.keys(remoteNb.files).length}`;
-        activeNotebookRef.current = remoteNb;
-        setActiveNotebook(remoteNb);
-        setLastSavedAt(remoteNb.meta.updatedAt);
-        setRemoteRevision((v) => v + 1);
+      const localList = await listNotebooks();
+      const localMap = new Map(localList.map((n) => [n.id, n]));
+
+      for (const rm of remoteMetaList) {
+        const localMeta = localMap.get(rm.id);
+        // Only download notebooks that are genuinely newer on the server
+        if (!localMeta || rm.updatedAt > localMeta.updatedAt + 50) {
+          const full = await fetchSingleRemoteNotebook(cloudUser.id, rm.id);
+          if (full) {
+            await applyRemoteNotebookUpdate(full);
+          }
+        }
       }
-      setSyncStatus('synced');
-    });
+    };
+
+    const intervalId = window.setInterval(() => {
+      void checkRemoteTimestamps();
+    }, 3000);
+
+    const handleFocusOrVisible = () => {
+      if (document.visibilityState === 'visible') {
+        void checkRemoteTimestamps();
+      }
+    };
+    window.addEventListener('focus', handleFocusOrVisible);
+    document.addEventListener('visibilitychange', handleFocusOrVisible);
 
     return () => {
       unsubscribe?.();
+      window.clearInterval(intervalId);
+      window.removeEventListener('focus', handleFocusOrVisible);
+      document.removeEventListener('visibilitychange', handleFocusOrVisible);
     };
-  }, [cloudUser]);
+  }, [cloudUser, applyRemoteNotebookUpdate]);
 
   const pushToCloudIfConnected = useCallback(async (nb: NotebookFull) => {
     const user = cloudUserRef.current;
@@ -159,6 +218,7 @@ export function useNotebooks() {
       return;
     }
 
+    isPushingCloudRef.current = true;
     try {
       setSyncStatus('syncing');
       setSyncError(null);
@@ -167,6 +227,8 @@ export function useNotebooks() {
     } catch (err) {
       setSyncStatus('error');
       setSyncError(err instanceof Error ? err.message : 'Error de sincronización');
+    } finally {
+      isPushingCloudRef.current = false;
     }
   }, []);
 
@@ -478,10 +540,33 @@ export function useNotebooks() {
         if (!localMeta || remoteNb.meta.updatedAt > localMeta.updatedAt) {
           await saveNotebook(remoteNb);
           if (activeNotebookRef.current?.meta.id === remoteNb.meta.id) {
+            lastSavedSignatureRef.current = `${remoteNb.meta.id}:${getSceneVersion(remoteNb.elements)}:${Object.keys(remoteNb.files).length}`;
+            activeNotebookRef.current = remoteNb;
             setActiveNotebook(remoteNb);
+            setLastSavedAt(remoteNb.meta.updatedAt);
             setRemoteRevision((v) => v + 1);
           }
         }
+      }
+
+      // If this device only has an untouched empty starter notebook while the cloud
+      // already has notebooks, automatically switch to the newest cloud notebook
+      // instead of creating duplicate empty copies on new devices.
+      const currentActive = activeNotebookRef.current;
+      if (
+        remoteList.length > 0 &&
+        currentActive &&
+        !hasUserDrawings(currentActive.elements) &&
+        !remoteList.some((r) => r.meta.id === currentActive.meta.id)
+      ) {
+        const newestRemote = remoteList[0];
+        await deleteNotebook(currentActive.meta.id);
+        await setActiveNotebookId(newestRemote.meta.id);
+        lastSavedSignatureRef.current = `${newestRemote.meta.id}:${getSceneVersion(newestRemote.elements)}:${Object.keys(newestRemote.files).length}`;
+        activeNotebookRef.current = newestRemote;
+        setActiveNotebook(newestRemote);
+        setLastSavedAt(newestRemote.meta.updatedAt);
+        setRemoteRevision((v) => v + 1);
       }
 
       // 2. Push local notebooks that are newer than cloud

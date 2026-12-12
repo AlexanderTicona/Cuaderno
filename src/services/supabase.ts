@@ -122,6 +122,8 @@ async function uploadMissingFilesToStorage(
       });
       if (!error) {
         syncedFileCache.add(`${userId}:${fileId}`);
+      } else {
+        console.warn('[Cuaderno TiQAL] Storage upload warning:', fileId, error.message);
       }
     }),
   );
@@ -256,6 +258,43 @@ async function mapRowToNotebook(
       ...getTemplateBinaryFiles(format),
     },
   };
+}
+
+export async function fetchRemoteNotebookTimestamps(
+  userId: string,
+): Promise<Array<{ id: string; updatedAt: number }>> {
+  const client = getSupabaseClient();
+  if (!client) return [];
+
+  const { data, error } = await client
+    .from('notebooks')
+    .select('id, updated_at')
+    .eq('user_id', userId)
+    .order('updated_at', { ascending: false });
+
+  if (error || !data) return [];
+  return data.map((row: { id: string; updated_at: string }) => ({
+    id: row.id,
+    updatedAt: new Date(row.updated_at).getTime(),
+  }));
+}
+
+export async function fetchSingleRemoteNotebook(
+  userId: string,
+  notebookId: string,
+): Promise<NotebookFull | null> {
+  const client = getSupabaseClient();
+  if (!client) return null;
+
+  const { data, error } = await client
+    .from('notebooks')
+    .select('*')
+    .eq('user_id', userId)
+    .eq('id', notebookId)
+    .maybeSingle();
+
+  if (error || !data) return null;
+  return mapRowToNotebook(client, userId, data as RemoteNotebookRow);
 }
 
 export async function pullNotebooksFromCloud(

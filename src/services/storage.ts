@@ -177,14 +177,17 @@ export async function saveNotebook(notebook: NotebookFull): Promise<NotebookMeta
   return updatedMeta;
 }
 
+export const STARTER_NOTEBOOK_ID = 'nb-tiqal-starter';
+
 export async function createNotebook(params: {
   title: string;
   category: NotebookCategory;
   pageFormat: PageFormat;
   customDimensions?: PageDimensions;
+  fixedId?: string;
 }): Promise<NotebookFull> {
   const now = Date.now();
-  const id = generateId('nb');
+  const id = params.fixedId || generateId('nb');
   const title = params.title.trim() || 'Nuevo Cuaderno Técnico';
   const initial = createInitialNotebookScene(
     title,
@@ -373,6 +376,7 @@ export async function ensureInitialNotebook(): Promise<{
       title: 'Civil 3D — Láminas Técnicas',
       category: 'Civil 3D',
       pageFormat: 'A4',
+      fixedId: STARTER_NOTEBOOK_ID,
     });
     notebooks = await listNotebooks();
     return { notebooks, activeNotebook: starter };
@@ -394,6 +398,7 @@ export async function ensureInitialNotebook(): Promise<{
     title: 'Civil 3D — Láminas Técnicas',
     category: 'Civil 3D',
     pageFormat: 'A4',
+    fixedId: STARTER_NOTEBOOK_ID,
   });
   notebooks = await listNotebooks();
   return { notebooks, activeNotebook: fallback };
